@@ -7,7 +7,7 @@ Sistemdeki GNOME sürümünde bulunmayan anahtarlar arayüzde gösterilmez.
 
 from dataclasses import dataclass
 
-from .components import BLUR as BLUR_COMPONENT, PANEL as PANEL_COMPONENT
+from .components import BLUR as BLUR_COMPONENT, GESTURES, PANEL as PANEL_COMPONENT
 
 IFACE = "org.gnome.desktop.interface"
 WM = "org.gnome.desktop.wm.preferences"
@@ -47,6 +47,7 @@ class Group:
     title: str
     items: tuple
     description: str = ""
+    switch: tuple = ()  # grubun başındaki bileşen anahtarı: (bileşen, başlık, alt başlık)
 
 
 @dataclass(frozen=True)
@@ -180,7 +181,9 @@ PAGES = (
                    ("fingers", "İki parmakla"),
                    ("areas", "Sağ alt köşeyle"),
                    ("none", "Kapalı")),
-        )),
+        ), switch=(GESTURES, "Üç parmakla pencere taşı",
+                   "Pencerenin üstünde üç parmağını sürükle. Çalışma alanı ve Etkinlikler "
+                   "hareketleri dört parmakla çalışır.")),
         Group("Fare", (
             switch(MOUSE, "natural-scroll", "Doğal kaydırma"),
             choice(MOUSE, "accel-profile", "İvme",

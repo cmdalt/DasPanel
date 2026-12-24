@@ -8,7 +8,7 @@ from gi.repository import Adw, Gtk
 from .. import catalog, components, shell
 from . import pages, rows
 from .bootpage import BootPage
-from .componentpage import ComponentPage
+from .componentpage import ComponentPage, ComponentSwitch
 
 
 def installed_shell_major():
@@ -88,10 +88,11 @@ class Window(Adw.ApplicationWindow):
         self._add_groups(widget, page)
         return widget
 
-    @staticmethod
-    def _add_groups(widget, page):
+    def _add_groups(self, widget, page):
         for group in page.groups:
             built = [row for row in map(rows.build, group.items) if row]
+            if group.switch:
+                built.insert(0, ComponentSwitch(self, *group.switch).row)
             if built:
                 box = Adw.PreferencesGroup(title=group.title, description=group.description)
                 for row in built:

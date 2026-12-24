@@ -1,0 +1,7 @@
+{
+  "uuid": "atolye-gestures@atolye.org",
+  "name": "Atölye Hareketler",
+  "description": "Pencereleri dokunmatik yüzeyde üç parmakla sürükleyerek taşır.",
+  "shell-version": ["46", "47", "48"],
+  "version": 1
+}

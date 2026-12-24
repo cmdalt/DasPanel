@@ -150,15 +150,21 @@ class Ui(unittest.TestCase):
                                "state": 1.0 if method == "EnableExtension" else 2.0}
             done((True,), None)
 
-        page.service = mock.Mock(proxy=True, call=call)
-        page.reload()
-        self.assertFalse(page.toggle.get_active())
-        self.assertTrue(page.toggle.get_sensitive())
+        page.toggle.service = mock.Mock(proxy=True, call=call)
+        page.toggle.reload()
+        self.assertFalse(page.toggle.row.get_active())
+        self.assertTrue(page.toggle.row.get_sensitive())
         self.assertEqual(calls, [])
-        page.toggle.set_active(True)
+        page.toggle.row.set_active(True)
         self.assertEqual(calls, [("DisableExtension", components.PANEL.original),
                                  ("EnableExtension", components.PANEL.uuid)])
-        self.assertTrue(page.toggle.get_active() and page.old.get_visible())
+        self.assertTrue(page.toggle.row.get_active() and page.old.get_visible())
+
+    def test_gesture_switch(self):
+        self.window.show_page("input")
+        row = next(w for w in children(self.window.stack.get_visible_child())
+                   if isinstance(w, Adw.SwitchRow) and "parmak" in w.get_title())
+        self.assertFalse(row.get_active())
 
     def test_window_buttons(self):
         wm = settings.get_settings(catalog.WM)

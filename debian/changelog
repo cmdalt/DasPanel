@@ -1,3 +1,10 @@
+atolye (0.5.0) unstable; urgency=medium
+
+  * Add a GNOME Shell component that moves windows with a three-finger
+    drag on the touchpad. GNOME's own swipes keep working with four fingers.
+
+ -- Atolye Developers <atolye@localhost>  Thu, 24 Dec 2026 23:00:00 +0000
+
 atolye (0.4.0) unstable; urgency=medium
 
   * Include a taskbar panel (based on Dash to Panel 74) and blur effects

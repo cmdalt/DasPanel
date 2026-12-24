@@ -141,6 +141,12 @@ class ShellBuild(unittest.TestCase):
             self.assertIsNotNone(settings.get_settings(component.schema))
             self.assertTrue(list(folder.glob("locale/tr/LC_MESSAGES/*.mo")))
 
+    def test_gestures(self):
+        folder = self.root / components.GESTURES.uuid
+        data = json.loads((folder / "metadata.json").read_text(encoding="utf-8"))
+        self.assertEqual(data["uuid"], components.GESTURES.uuid)
+        self.assertTrue((folder / "extension.js").is_file())
+
     def test_every_component_setting_exists(self):
         for page in catalog.COMPONENT_PAGES:
             for group in page.groups:

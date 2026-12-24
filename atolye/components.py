@@ -1,4 +1,4 @@
-"""Atölye ile gelen GNOME Shell bileşenleri: panel ve bulanıklık."""
+"""Atölye ile gelen GNOME Shell bileşenleri: panel, bulanıklık ve hareketler."""
 
 import json
 import os
@@ -12,18 +12,20 @@ INSTALLED = Path("/usr/share/gnome-shell/extensions")
 class Component:
     name: str
     uuid: str
-    original: str  # aynı işi yapan ayrı eklentinin kimliği
     title: str
-    based_on: str
-    schema: str
+    original: str = ""  # aynı işi yapan ayrı eklentinin kimliği
+    based_on: str = ""
+    schema: str = ""
 
 
-PANEL = Component("panel", "atolye-panel@atolye.org", "dash-to-panel@jderose9.github.com",
-                  "Atölye Panel", "Dash to Panel", "org.gnome.shell.extensions.dash-to-panel")
-BLUR = Component("blur", "atolye-blur@atolye.org", "blur-my-shell@aunetx",
-                 "Atölye Bulanıklık", "Blur my Shell", "org.gnome.shell.extensions.blur-my-shell")
-COMPONENTS = (PANEL, BLUR)
-UUIDS = frozenset(c.uuid for c in COMPONENTS)
+PANEL = Component("panel", "atolye-panel@atolye.org", "Atölye Panel",
+                  "dash-to-panel@jderose9.github.com", "Dash to Panel", "org.gnome.shell.extensions.dash-to-panel")
+BLUR = Component("blur", "atolye-blur@atolye.org", "Atölye Bulanıklık",
+                 "blur-my-shell@aunetx", "Blur my Shell", "org.gnome.shell.extensions.blur-my-shell")
+GESTURES = Component("gestures", "atolye-gestures@atolye.org", "Atölye Hareketler")
+
+COMPONENTS = (PANEL, BLUR)  # kendi sayfası ve ayarları olanlar
+UUIDS = frozenset(c.uuid for c in (*COMPONENTS, GESTURES))
 
 
 def directory():
