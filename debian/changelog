@@ -1,3 +1,10 @@
+atolye (0.8.2) unstable; urgency=medium
+
+  * Three-finger drag: start sooner when the fingers move slowly, and spread
+    the distance covered while waiting so that the pointer does not jump.
+
+ -- Atolye Developers <atolye@localhost>  Fri, 25 Dec 2026 00:15:00 +0000
+
 atolye (0.8.1) unstable; urgency=medium
 
   * Apply the window button design to Electron apps that draw their own

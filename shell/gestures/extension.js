@@ -11,8 +11,12 @@ import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';
 
 const FINGERS = 3;
 // Dört parmak yüzeye aynı anda değmeyince kısa süre üç parmak görünür. Tuşa boşuna
-// basılmaması için beklenen uzaklık; GNOME'un kendi eşiğiyle aynı.
+// basılmasın diye bu uzaklık ya da süre (ms) dolana kadar beklenir. Yalnızca uzaklığa
+// bakmak yavaş başlayan harekette göze batan bir duraklama yapar.
 const THRESHOLD = 16;
+const MAX_WAIT = 40;
+// Beklerken biriken yolun her adımda eklenen payı. Hepsi birden eklenirse imleç sıçrar.
+const CATCH_UP = 0.3;
 
 class DragSwipe {
     constructor() {
@@ -42,6 +46,7 @@ class DragSwipe {
         if (phase === Clutter.TouchpadGesturePhase.BEGIN) {
             this._release();
             this._reset();
+            this._startTime = event.get_time();
             // Etkinlikler görünümünde ve kilit ekranında GNOME'un hareketleri
             // üç parmakla da çalışmaya devam eder.
             this._tracking = Main.actionMode === Shell.ActionMode.NORMAL;
@@ -60,27 +65,33 @@ class DragSwipe {
 
     _update(event) {
         const time = event.get_time() * 1000;
-        let [dx, dy] = event.get_gesture_motion_delta();
+        const [dx, dy] = event.get_gesture_motion_delta();
         if (!this._pressed) {
             const [rawX, rawY] = event.get_gesture_motion_delta_unaccelerated();
             this._distance[0] += rawX;
             this._distance[1] += rawY;
-            this._pending[0] += dx;
-            this._pending[1] += dy;
-            if (Math.hypot(...this._distance) < THRESHOLD)
+            if (Math.hypot(...this._distance) < THRESHOLD &&
+                event.get_time() - this._startTime < MAX_WAIT) {
+                this._pending[0] += dx;
+                this._pending[1] += dy;
                 return;
+            }
             // Tuşa hareketin başladığı yerde basılır, beklerken biriken yol sonra eklenir.
-            [dx, dy] = this._pending;
             this._pressed = true;
             this._pointer.notify_button(time, Clutter.BUTTON_PRIMARY, Clutter.ButtonState.PRESSED);
         }
-        this._pointer.notify_relative_motion(time, dx, dy);
+        const [x, y] = this._pending.map(value => value * CATCH_UP);
+        this._pending[0] -= x;
+        this._pending[1] -= y;
+        this._pointer.notify_relative_motion(time, dx + x, dy + y);
     }
 
     _release() {
         if (!this._pressed)
             return;
         this._pressed = false;
+        // Çok kısa harekette biriken yolun kalanı burada tamamlanır.
+        this._pointer.notify_relative_motion(Clutter.CURRENT_TIME, ...this._pending);
         this._pointer.notify_button(Clutter.CURRENT_TIME,
             Clutter.BUTTON_PRIMARY, Clutter.ButtonState.RELEASED);
     }
