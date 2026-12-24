@@ -70,6 +70,33 @@ def build_button_layout(minimize, maximize, on_left):
     return "appmenu:" + ",".join(names)
 
 
+# Klavye seçenekleri (xkb)
+
+def current_option(options, managed):
+    return next((o for o in options if o in managed), "")
+
+
+def with_option(options, managed, value):
+    """managed içindeki seçenekleri value ile değiştirir, diğerlerini korur."""
+    kept = [o for o in options if o not in managed]
+    return kept + [value] if value else kept
+
+
+# Sol taraftaki seçim -> (⌃ Ctrl, ⌥ Option, ⌘ Cmd) tuşlarının yaptığı iş
+LEFT_KEYS = {
+    "": ("Ctrl", "Alt", "Super"),
+    "ctrl:swap_lwin_lctl": ("Super", "Alt", "Ctrl"),
+    "altwin:swap_lalt_lwin": ("Ctrl", "Super", "Alt"),
+    "ctrl:swap_lalt_lctl": ("Alt", "Ctrl", "Super"),
+    "ctrl:swap_lalt_lctl_lwin": ("Super", "Ctrl", "Alt"),
+}
+
+
+def describe_left(option):
+    keys = LEFT_KEYS.get(option)
+    return "⌃ = {}   ⌥ = {}   ⌘ = {}".format(*keys) if keys else ""
+
+
 # Caps Lock
 
 CAPS_CHOICES = (

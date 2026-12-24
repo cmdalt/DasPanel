@@ -103,6 +103,23 @@ def _caps(item, gsettings):
             item.key, settings.with_caps(gsettings.get_strv(item.key), value)))
 
 
+def _xkb(item, gsettings):
+    managed = {value for value, _ in item.choices if value} | set(item.replaces)
+
+    def read():
+        return settings.current_option(gsettings.get_strv(item.key), managed)
+
+    row = _combo(
+        gsettings, item.key, list(item.choices), read,
+        lambda value: gsettings.set_strv(item.key, settings.with_option(
+            gsettings.get_strv(item.key), managed, value)))
+    if any(value in settings.LEFT_KEYS for value, _ in item.choices if value):
+        # Alt başlık, tuşların şu anda ne yaptığını gösterir.
+        _follow(row, gsettings, item.key,
+                lambda: row.set_subtitle(settings.describe_left(read())))
+    return row
+
+
 def _spin(item, gsettings):
     low, high, step, digits = item.range
     row = Adw.SpinRow.new_with_range(low, high, step)
@@ -222,6 +239,6 @@ def _wallpaper(item, gsettings):
 
 
 _BUILDERS = {
-    "switch": _switch, "choice": _choice, "theme": _theme, "caps": _caps, "spin": _spin,
+    "switch": _switch, "choice": _choice, "theme": _theme, "caps": _caps, "xkb": _xkb, "spin": _spin,
     "font": _font, "accent": _accent, "buttons": _buttons, "wallpaper": _wallpaper,
 }

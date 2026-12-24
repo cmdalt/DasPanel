@@ -20,7 +20,7 @@ SHELL = "org.gnome.shell"
 
 @dataclass(frozen=True)
 class Item:
-    kind: str  # switch, choice, spin, font, theme, accent, buttons, caps, wallpaper
+    kind: str  # switch, choice, spin, font, theme, accent, buttons, caps, xkb, wallpaper
     schema: str
     key: str
     title: str
@@ -28,6 +28,7 @@ class Item:
     choices: tuple = ()  # choice: (değer, etiket) çiftleri
     range: tuple = ()  # spin: (en az, en çok, adım, ondalık basamak)
     theme_kind: str = ""  # theme: gtk, icons, cursors
+    replaces: tuple = ()  # xkb: seçim değişince kaldırılacak, listede olmayan çakışan seçenekler
 
     @property
     def id(self):
@@ -182,6 +183,26 @@ PAGES = (
             switch(IFACE, "gtk-enable-primary-paste",
                    "Orta tıklamayla yapıştırma"),
         )),
+    )),
+    Page("mac", "Mac klavyesi", "preferences-desktop-keyboard-shortcuts-symbolic", (
+        Group("Tuşların yerini değiştir", (
+            Item("xkb", INPUT, "xkb-options", "Sol taraf", choices=(
+                ("", "Varsayılan"),
+                ("ctrl:swap_lwin_lctl", "⌘ Cmd ↔ ⌃ Ctrl"),
+                ("altwin:swap_lalt_lwin", "⌘ Cmd ↔ ⌥ Option"),
+                ("ctrl:swap_lalt_lctl", "⌥ Option ↔ ⌃ Ctrl"),
+                ("ctrl:swap_lalt_lctl_lwin", "Üçünü kaydır"),
+            ), replaces=("altwin:swap_alt_win", "altwin:ctrl_alt_win", "altwin:ctrl_win",
+                         "altwin:alt_win", "altwin:meta_win", "altwin:left_meta_win",
+                         "altwin:hyper_win", "ctrl:lctrl_meta")),
+            Item("xkb", INPUT, "xkb-options", "Sağ ⌘ Cmd", choices=(
+                ("", "Varsayılan (Super)"),
+                ("altwin:ctrl_rwin", "Ctrl"),
+                ("ctrl:swap_rwin_rctl", "Sağ Ctrl ile yer değiştir"),
+                ("lv3:rwin_switch", "AltGr"),
+            )),
+        ), "Seçim hemen uygulanır ve bağlı tüm klavyeleri etkiler. "
+           "Sağ ⌥ Option, @ ve # gibi işaretler için AltGr olarak kalır."),
     )),
 )
 

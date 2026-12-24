@@ -92,6 +92,22 @@ class Ui(unittest.TestCase):
         self.assertEqual(row.get_selected_item().get_string(), "KuruluOlmayan")
         self.assertEqual(iface.get_string("icon-theme"), "KuruluOlmayan")
 
+    def test_mac_keys(self):
+        source = settings.get_settings(catalog.INPUT)
+        source.set_strv("xkb-options", ["caps:escape", "ctrl:swap_lwin_lctl"])
+        left, right = (rows.build(i) for i in catalog.all_items() if i.kind == "xkb")
+        self.assertEqual(left.get_selected(), 1)
+        self.assertEqual(left.get_subtitle(), "⌃ = Super   ⌥ = Alt   ⌘ = Ctrl")
+        right.set_selected(1)
+        left.set_selected(2)
+        self.assertEqual(source.get_strv("xkb-options"),
+                         ["caps:escape", "altwin:ctrl_rwin", "altwin:swap_lalt_lwin"])
+        self.assertTrue(wait(lambda: left.get_subtitle() == "⌃ = Ctrl   ⌥ = Super   ⌘ = Alt"))
+        left.set_selected(0)
+        right.set_selected(0)
+        self.assertEqual(source.get_strv("xkb-options"), ["caps:escape"])
+        source.reset("xkb-options")
+
     def test_window_buttons(self):
         wm = settings.get_settings(catalog.WM)
         wm.set_string("button-layout", "appmenu:close")

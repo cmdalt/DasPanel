@@ -36,9 +36,31 @@ class Caps(unittest.TestCase):
                          ["compose:ralt", "grp:alt_shift_toggle"])
 
 
+class MacKeys(unittest.TestCase):
+    left, right = (i for i in catalog.all_items() if i.kind == "xkb")
+
+    def test_replaces_only_its_own_options(self):
+        managed = {v for v, _ in self.left.choices if v} | set(self.left.replaces)
+        options = ["caps:escape", "altwin:swap_alt_win", "altwin:ctrl_rwin"]
+        self.assertEqual(settings.with_option(options, managed, "ctrl:swap_lwin_lctl"),
+                         ["caps:escape", "altwin:ctrl_rwin", "ctrl:swap_lwin_lctl"])
+        self.assertEqual(settings.with_option(options, managed, ""),
+                         ["caps:escape", "altwin:ctrl_rwin"])
+
+    def test_groups_do_not_overlap(self):
+        left = {v for v, _ in self.left.choices if v} | set(self.left.replaces)
+        right = {v for v, _ in self.right.choices if v}
+        self.assertFalse(left & right)
+        self.assertFalse([o for o in left | right if settings.current_caps([o])])
+
+    def test_every_left_choice_is_described(self):
+        self.assertEqual({v for v, _ in self.left.choices}, set(settings.LEFT_KEYS))
+
+
 class Catalog(unittest.TestCase):
     def test_ids_are_unique(self):
-        ids = [item.id for item in catalog.all_items()]
+        # xkb-options tek anahtardır; birkaç satır onun farklı seçeneklerini yönetir.
+        ids = [item.id for item in catalog.all_items() if item.key != "xkb-options"]
         self.assertEqual(len(ids), len(set(ids)))
 
     def test_present_choices_are_valid(self):
