@@ -1,3 +1,12 @@
+atolye (0.4.0) unstable; urgency=medium
+
+  * Include a taskbar panel (based on Dash to Panel 74) and blur effects
+    (based on Blur my Shell 80) as GNOME Shell components, with their own
+    settings pages. They take over from the separate extensions and keep
+    their settings.
+
+ -- Atolye Developers <atolye@localhost>  Thu, 24 Dec 2026 22:00:00 +0000
+
 atolye (0.3.0) unstable; urgency=medium
 
   * Add a boot page: design a Plymouth animation and hide the GRUB menu.

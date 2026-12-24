@@ -7,9 +7,11 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
+from gi.repository import GLib
+
 os.environ["GSETTINGS_BACKEND"] = "memory"
 
-from atolye import catalog, maintenance, profiles, scaffold, settings, shell, themes  # noqa: E402
+from atolye import catalog, components, effects, maintenance, profiles, scaffold, settings, shell, themes  # noqa: E402
 
 
 class Buttons(unittest.TestCase):
@@ -59,8 +61,9 @@ class MacKeys(unittest.TestCase):
 
 class Catalog(unittest.TestCase):
     def test_ids_are_unique(self):
-        # xkb-options tek anahtardır; birkaç satır onun farklı seçeneklerini yönetir.
-        ids = [item.id for item in catalog.all_items() if item.key != "xkb-options"]
+        # Bu iki anahtarın her birini birkaç satır yönetir (farklı seçenekler, parametreler).
+        shared = ("xkb-options", "pipelines")
+        ids = [item.id for item in catalog.all_items() if item.key not in shared]
         self.assertEqual(len(ids), len(set(ids)))
 
     def test_present_choices_are_valid(self):
@@ -73,6 +76,76 @@ class Catalog(unittest.TestCase):
     def test_missing_schema_is_not_fatal(self):
         self.assertFalse(settings.has_key("org.example.none", "key"))
         self.assertFalse(settings.has_key(catalog.IFACE, "no-such-key"))
+
+
+class Components(unittest.TestCase):
+    def info(self, state, kind=1, enabled=False):
+        return {"state": float(state), "type": float(kind), "enabled": enabled}
+
+    def test_status(self):
+        blur = components.BLUR
+        ours, old = blur.uuid, blur.original
+        self.assertFalse(components.status(blur, {}).available)
+        # Ayrı eklenti çalışırken bileşen açık olarak işaretli olsa da çalışmaz.
+        both = {ours: self.info(1, enabled=True), old: self.info(1, 2, True)}
+        self.assertEqual((components.status(blur, both).on, components.status(blur, both).separate),
+                         (False, True))
+        taken = {ours: self.info(1, enabled=True), old: self.info(2, 2)}
+        status = components.status(blur, taken)
+        self.assertTrue(status.on and status.removable and not status.separate)
+        packaged = {ours: self.info(1), old: self.info(2, 1)}
+        self.assertFalse(components.status(blur, packaged).removable)
+        # Bu GNOME sürümünde çalışmayan ayrı eklenti engel değildir.
+        stale = {ours: self.info(1), old: self.info(4, 2, True)}
+        self.assertTrue(components.status(blur, stale).on)
+        self.assertFalse(components.status(blur, taken, True).available)
+
+    def test_monitors(self):
+        self.assertEqual(components.read_monitors("{}", 48), 48)
+        self.assertEqual(components.read_monitors("bozuk", 48), 48)
+        self.assertEqual(components.read_monitors('{"DEL-1": 40, "1": 60}', 48), 40)
+        self.assertEqual(json.loads(components.write_monitors('{"DEL-1": 40}', 52, 2)),
+                         {"DEL-1": 52, "0": 52, "1": 52})
+
+    def test_effects(self):
+        before = GLib.Variant.parse(GLib.VariantType("a{sa{sv}}"), '''{
+            'a': {'name': <'A'>, 'effects': <[
+                <{'type': <'dual_kawase_blur'>, 'id': <'1'>, 'params': <{'unscaled_radius': <12>}>}>,
+                <{'type': <'color'>, 'id': <'2'>, 'params': <{'color': <(1.0, 1.0, 1.0, 0.5)>}>}>
+            ]>}, 'pipeline_default': {'name': <'V'>, 'effects': <[
+                <{'type': <'dual_kawase_blur'>, 'id': <'3'>, 'params': <{'brightness': <0.6>}>}>]>}}''',
+            None, None)
+        self.assertEqual(effects.read(before, "brightness", 1), 0.6)
+        self.assertEqual(effects.read(before, "unscaled_radius", 30), 12)
+        after = effects.write(before, "unscaled_radius", 50.0)
+        expected = before.unpack()
+        expected["a"]["effects"][0]["params"]["unscaled_radius"] = 50
+        expected["pipeline_default"]["effects"][0]["params"]["unscaled_radius"] = 50
+        self.assertEqual(after.unpack(), expected)
+        self.assertEqual(after.print_(True).count("<50>"), 2)
+        self.assertEqual(effects.write(after, "unscaled_radius", 12).get_type_string(), "a{sa{sv}}")
+
+
+class ShellBuild(unittest.TestCase):
+    def setUp(self):
+        self.root = components.directory()
+        if not all((self.root / c.uuid).is_dir() for c in components.COMPONENTS):
+            self.skipTest("önce tools/build_shell.py build/shell çalıştırılmalı")
+
+    def test_components_are_complete(self):
+        for component in components.COMPONENTS:
+            folder = self.root / component.uuid
+            data = json.loads((folder / "metadata.json").read_text(encoding="utf-8"))
+            self.assertEqual((data["uuid"], data["atolye-original"]),
+                             (component.uuid, component.original))
+            self.assertIsNotNone(settings.get_settings(component.schema))
+            self.assertTrue(list(folder.glob("locale/tr/LC_MESSAGES/*.mo")))
+
+    def test_every_component_setting_exists(self):
+        for page in catalog.COMPONENT_PAGES:
+            for group in page.groups:
+                for item in group.items:
+                    self.assertTrue(settings.has_key(item.schema, item.key), item.id)
 
 
 class Profiles(unittest.TestCase):

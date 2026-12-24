@@ -2,7 +2,7 @@
 
 from gi.repository import Adw, Gdk, Gio, GLib, Gtk, Pango
 
-from .. import settings, themes
+from .. import components, effects, settings, themes
 
 ACCENTS = {
     "blue": ("Mavi", "#3584e4"), "teal": ("Turkuaz", "#2190a4"),
@@ -59,7 +59,7 @@ def _combo(gsettings, key, options, read, write):
         current = read()
         if current not in values:
             values.append(current)
-            model.append(current)
+            model.append(str(current))
         updating = True
         row.set_selected(values.index(current))
         updating = False
@@ -126,6 +126,59 @@ def _spin(item, gsettings):
     row.set_digits(digits)
     gsettings.bind(item.key, row, "value", Gio.SettingsBindFlags.DEFAULT)
     return row
+
+
+def _monitor_access(item, gsettings):
+    """Her ekran için ayrı saklanan JSON ayarını tek değer gibi okur ve yazar."""
+    def read():
+        fallback = item.fallback
+        if isinstance(fallback, str) and settings.has_key(item.schema, fallback):
+            fallback = gsettings.get_value(fallback).unpack()
+        return components.read_monitors(gsettings.get_string(item.key), fallback)
+
+    def write(value):
+        count = Gdk.Display.get_default().get_monitors().get_n_items()
+        gsettings.set_string(item.key, components.write_monitors(
+            gsettings.get_string(item.key), value, count))
+    return read, write
+
+
+def _monitor_choice(item, gsettings):
+    return _combo(gsettings, item.key, list(item.choices), *_monitor_access(item, gsettings))
+
+
+def _number(item, gsettings, read, write):
+    low, high, step, digits = item.range
+    row = Adw.SpinRow.new_with_range(low, high, step)
+    row.set_digits(digits)
+    updating = False
+
+    def refresh():
+        nonlocal updating
+        updating = True
+        row.set_value(read())
+        updating = False
+
+    def changed(*_):
+        value = round(row.get_value(), digits) if digits else round(row.get_value())
+        if not updating and value != read():
+            write(value)
+
+    _follow(row, gsettings, item.key, refresh)
+    row.connect("notify::value", changed)
+    return row
+
+
+def _monitor_spin(item, gsettings):
+    return _number(item, gsettings, *_monitor_access(item, gsettings))
+
+
+def _effect(item, gsettings):
+    return _number(
+        item, gsettings,
+        lambda: effects.read(gsettings.get_value(item.key), item.parameter, item.fallback),
+        lambda value: gsettings.set_value(
+            item.key, effects.write(gsettings.get_value(item.key), item.parameter, value)))
 
 
 def _font(item, gsettings):
@@ -241,4 +294,5 @@ def _wallpaper(item, gsettings):
 _BUILDERS = {
     "switch": _switch, "choice": _choice, "theme": _theme, "caps": _caps, "xkb": _xkb, "spin": _spin,
     "font": _font, "accent": _accent, "buttons": _buttons, "wallpaper": _wallpaper,
+    "monitor-choice": _monitor_choice, "monitor-spin": _monitor_spin, "effect": _effect,
 }

@@ -7,6 +7,8 @@ Sistemdeki GNOME sürümünde bulunmayan anahtarlar arayüzde gösterilmez.
 
 from dataclasses import dataclass
 
+from .components import BLUR as BLUR_COMPONENT, PANEL as PANEL_COMPONENT
+
 IFACE = "org.gnome.desktop.interface"
 WM = "org.gnome.desktop.wm.preferences"
 MUTTER = "org.gnome.mutter"
@@ -16,11 +18,14 @@ INPUT = "org.gnome.desktop.input-sources"
 BACKGROUND = "org.gnome.desktop.background"
 SOUND = "org.gnome.desktop.sound"
 SHELL = "org.gnome.shell"
+PANEL = PANEL_COMPONENT.schema
+BLUR = BLUR_COMPONENT.schema
 
 
 @dataclass(frozen=True)
 class Item:
-    kind: str  # switch, choice, spin, font, theme, accent, buttons, caps, xkb, wallpaper
+    kind: str  # switch, choice, spin, font, theme, accent, buttons, caps, xkb, wallpaper,
+    # monitor-choice, monitor-spin, effect
     schema: str
     key: str
     title: str
@@ -29,6 +34,8 @@ class Item:
     range: tuple = ()  # spin: (en az, en çok, adım, ondalık basamak)
     theme_kind: str = ""  # theme: gtk, icons, cursors
     replaces: tuple = ()  # xkb: seçim değişince kaldırılacak, listede olmayan çakışan seçenekler
+    fallback: object = None  # monitor-*: kayıtlı değer yokken kullanılan anahtar ya da değer
+    parameter: str = ""  # effect: bulanıklık efektinin parametresi
 
     @property
     def id(self):
@@ -207,5 +214,104 @@ PAGES = (
 )
 
 
+# GNOME Shell bileşenlerinin sayfaları. Her sayfanın adı bileşenin adıyla aynıdır.
+COMPONENT_PAGES = (
+    Page(PANEL_COMPONENT.name, "Panel", "view-dual-symbolic", (
+        Group("Yerleşim", (
+            Item("monitor-choice", PANEL, "panel-positions", "Konum", choices=(
+                ("BOTTOM", "Altta"), ("TOP", "Üstte"), ("LEFT", "Solda"), ("RIGHT", "Sağda"),
+            ), fallback="panel-position"),
+            Item("monitor-spin", PANEL, "panel-sizes", "Kalınlık (piksel)",
+                 range=(16, 128, 2, 0), fallback="panel-size"),
+            Item("monitor-choice", PANEL, "panel-lengths", "Uzunluk", choices=(
+                (100, "Ekran boyunca"), (80, "%80"), (60, "%60"), (40, "%40"),
+                (-1, "İçeriği kadar"),
+            ), fallback=100),
+            Item("monitor-choice", PANEL, "panel-anchors", "Hizalama",
+                 "Panel ekran boyunca uzanmıyorsa geçerlidir", choices=(
+                     ("START", "Başta"), ("MIDDLE", "Ortada"), ("END", "Sonda"),
+                 ), fallback="MIDDLE"),
+            switch(PANEL, "multi-monitors", "Tüm ekranlarda göster"),
+            switch(PANEL, "stockgs-keep-top-panel", "GNOME üst çubuğunu da göster"),
+        ), "Konum, kalınlık, uzunluk ve hizalama tüm ekranlara uygulanır."),
+        Group("Görünüm", (
+            switch(PANEL, "trans-use-custom-opacity", "Saydamlığı kendin ayarla",
+                   "Paneldeki bulanıklığın görünmesi için aç ve opaklığı düşür"),
+            Item("spin", PANEL, "trans-panel-opacity", "Opaklık",
+                 "0 tamamen saydam, 1 tamamen dolu", range=(0, 1, 0.05, 2)),
+            Item("spin", PANEL, "panel-side-margins", "Yan boşluk", range=(0, 100, 2, 0)),
+            Item("spin", PANEL, "panel-top-bottom-margins", "Üst ve alt boşluk",
+                 range=(0, 100, 2, 0)),
+            Item("spin", PANEL, "global-border-radius", "Köşe yuvarlaklığı",
+                 range=(0, 5, 1, 0)),
+            Item("spin", PANEL, "appicon-margin", "Simge aralığı", range=(0, 32, 1, 0)),
+            Item("spin", PANEL, "appicon-padding", "Simge iç boşluğu", range=(0, 32, 1, 0)),
+        )),
+        Group("Uygulamalar", (
+            switch(PANEL, "show-favorites", "Sabitlenen uygulamaları göster"),
+            switch(PANEL, "show-running-apps", "Çalışan uygulamaları göster"),
+            switch(PANEL, "group-apps", "Aynı uygulamanın pencerelerini grupla"),
+            switch(PANEL, "isolate-workspaces", "Yalnızca bu çalışma alanındakileri göster"),
+            switch(PANEL, "show-window-previews", "Üzerine gelince pencere önizlemesi"),
+            choice(PANEL, "click-action", "Çalışan uygulamaya tıklayınca",
+                   ("CYCLE-MIN", "Pencereler arasında geç, sonra küçült"),
+                   ("CYCLE", "Pencereler arasında geç"),
+                   ("TOGGLE-SHOWPREVIEW", "Önizlemeleri göster"),
+                   ("MINIMIZE", "Küçült"),
+                   ("RAISE", "Öne getir"),
+                   ("LAUNCH", "Yeni pencere aç"),
+                   ("TOGGLE-CYCLE", "Aç ya da pencereler arasında geç"),
+                   ("TOGGLE-SPREAD", "Pencereleri yan yana göster"),
+                   ("QUIT", "Kapat")),
+            choice(PANEL, "dot-style-focused", "Etkin uygulama işareti",
+                   ("METRO", "Metro"), ("DOTS", "Noktalar"), ("SQUARES", "Kareler"),
+                   ("DASHES", "Çizgiler"), ("SEGMENTED", "Parçalı"), ("SOLID", "Düz"),
+                   ("CILIORA", "Ciliora")),
+            choice(PANEL, "dot-position", "İşaretin yeri",
+                   ("BOTTOM", "Altta"), ("TOP", "Üstte"), ("LEFT", "Solda"), ("RIGHT", "Sağda")),
+        )),
+        Group("Davranış", (
+            switch(PANEL, "intellihide", "Paneli otomatik gizle"),
+            switch(PANEL, "intellihide-hide-from-windows", "Yalnızca pencere üstüne gelince gizle"),
+            switch(PANEL, "hide-overview-on-startup", "Oturum açılınca masaüstünü göster",
+                   "Kapalıysa Etkinlikler görünümü açılır"),
+        )),
+    )),
+    Page(BLUR_COMPONENT.name, "Bulanıklık", "weather-fog-symbolic", (
+        Group("Efekt", (
+            Item("effect", BLUR, "pipelines", "Bulanıklık gücü", range=(0, 200, 5, 0),
+                 fallback=30, parameter="unscaled_radius"),
+            Item("effect", BLUR, "pipelines", "Parlaklık", "1, arka planın kendi parlaklığıdır",
+                 range=(0, 1, 0.05, 2), fallback=0.6, parameter="brightness"),
+            switch(BLUR, "power-saver", "Güç tasarrufunda kapat"),
+        ), "Güç ve parlaklık, bulanıklığın kullanıldığı her yere birden uygulanır."),
+        Group("Nerede kullanılsın", (
+            switch(f"{BLUR}.panel", "blur", "Panel"),
+            switch(f"{BLUR}.overview", "blur", "Etkinlikler görünümü"),
+            switch(f"{BLUR}.appfolder", "blur", "Uygulama klasörleri"),
+            switch(f"{BLUR}.popup", "blur", "Menüler ve bildirimler"),
+            switch(f"{BLUR}.lockscreen", "blur", "Kilit ekranı"),
+            switch(f"{BLUR}.screenshot", "blur", "Ekran görüntüsü aracı"),
+        )),
+        Group("Panel", (
+            switch(f"{BLUR}.panel", "static-blur", "Sabit bulanıklık",
+                   "Açıkken yalnızca duvar kâğıdı, kapalıyken alttaki pencereler de bulanıklaşır"),
+            Item("spin", f"{BLUR}.panel", "corner-radius", "Bulanıklığın köşe yuvarlaklığı",
+                 "Köşeleri yuvarlak, boşluklu panel için (piksel)", range=(0, 50, 1, 0)),
+            switch(f"{BLUR}.panel", "force-light-text", "Yazıları hep açık renk yap"),
+        )),
+        Group("Uygulama pencereleri", (
+            switch(f"{BLUR}.applications", "blur", "Pencerelerin arkasını bulanıklaştır",
+                   "Ekran kartını daha çok yorar"),
+            switch(f"{BLUR}.applications", "enable-all", "Tüm uygulamalara uygula",
+                   "Kapalıysa uygulamaları “Tüm ayarlar” penceresinden seçersin"),
+            Item("spin", f"{BLUR}.applications", "opacity", "Pencere opaklığı",
+                 "255 tamamen dolu", range=(25, 255, 5, 0)),
+            switch(f"{BLUR}.applications", "dynamic-opacity", "Etkin pencereyi dolu göster"),
+        )),
+    )),
+)
+
+
 def all_items():
-    return [item for page in PAGES for group in page.groups for item in group.items]
+    return [item for page in PAGES + COMPONENT_PAGES for group in page.groups for item in group.items]

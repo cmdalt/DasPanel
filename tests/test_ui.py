@@ -1,5 +1,6 @@
 """Arayüz testleri. Ekran yoksa atlanır (örneğin xvfb-run ile çalıştırın)."""
 
+import json
 import os
 import tempfile
 import time
@@ -20,9 +21,10 @@ except (ImportError, ValueError):
     READY = False
 
 if READY:
-    from atolye import catalog, profiles, settings
+    from atolye import catalog, components, effects, profiles, settings
     from atolye.ui import rows
     from atolye.ui.command import CommandDialog
+    from atolye.ui.componentpage import ComponentPage
     from atolye.ui.window import Window
 
 
@@ -107,6 +109,56 @@ class Ui(unittest.TestCase):
         right.set_selected(0)
         self.assertEqual(source.get_strv("xkb-options"), ["caps:escape"])
         source.reset("xkb-options")
+
+    def component_item(self, title):
+        item = next(i for i in catalog.all_items() if i.title == title)
+        if not settings.has_key(item.schema, item.key):
+            self.skipTest("bileşenler derlenmemiş")
+        settings.get_settings(item.schema).reset(item.key)
+        return rows.build(item), settings.get_settings(item.schema)
+
+    def test_panel_position_for_every_monitor(self):
+        row, store = self.component_item("Konum")
+        self.assertEqual(row.get_selected_item().get_string(), "Altta")
+        store.set_string("panel-positions", '{"DEL-1": "LEFT"}')
+        self.assertTrue(wait(lambda: row.get_selected_item().get_string() == "Solda"))
+        row.set_selected(1)
+        self.assertEqual(json.loads(store.get_string("panel-positions")),
+                         {"DEL-1": "TOP", "0": "TOP"})
+        store.reset("panel-positions")
+
+    def test_blur_strength(self):
+        row, store = self.component_item("Bulanıklık gücü")
+        self.assertEqual(row.get_value(), 30)
+        row.set_value(80)
+        self.assertEqual(effects.read(store.get_value("pipelines"), "unscaled_radius", 0), 80)
+        self.assertEqual(effects.read(store.get_value("pipelines"), "brightness", 0), 0.6)
+        store.reset("pipelines")
+
+    def test_component_takes_over(self):
+        calls = []
+        page = ComponentPage(self.window, components.PANEL)
+        listed = {components.PANEL.uuid: {"state": 2.0, "type": 1.0},
+                  components.PANEL.original: {"state": 1.0, "type": 2.0, "enabled": True}}
+
+        def call(method, _signature, args, done):
+            if method == "ListExtensions":
+                done((listed,), None)
+                return
+            calls.append((method, *args))
+            listed[args[0]] = {**listed[args[0]], "enabled": method == "EnableExtension",
+                               "state": 1.0 if method == "EnableExtension" else 2.0}
+            done((True,), None)
+
+        page.service = mock.Mock(proxy=True, call=call)
+        page.reload()
+        self.assertFalse(page.toggle.get_active())
+        self.assertTrue(page.toggle.get_sensitive())
+        self.assertEqual(calls, [])
+        page.toggle.set_active(True)
+        self.assertEqual(calls, [("DisableExtension", components.PANEL.original),
+                                 ("EnableExtension", components.PANEL.uuid)])
+        self.assertTrue(page.toggle.get_active() and page.old.get_visible())
 
     def test_window_buttons(self):
         wm = settings.get_settings(catalog.WM)

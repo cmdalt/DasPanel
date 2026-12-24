@@ -6,7 +6,7 @@ gi.require_version("Gtk", "4.0")
 gi.require_version("Adw", "1")
 gi.require_version("GdkPixbuf", "2.0")
 
-from gi.repository import Adw, Gio, GLib  # noqa: E402
+from gi.repository import Adw, Gio, GLib, Gtk  # noqa: E402
 
 from . import APP_ID, VERSION  # noqa: E402
 from .ui import rows  # noqa: E402
@@ -44,9 +44,14 @@ class Application(Adw.Application):
         window.present()
 
     def _about(self, *_):
-        Adw.AboutDialog(application_name="Atölye", application_icon=APP_ID, version=VERSION,
+        about = Adw.AboutDialog(application_name="Atölye", application_icon=APP_ID, version=VERSION,
                         comments="Debian için GNOME özelleştirme ve geliştirme yardımcısı",
-                        ).present(self.props.active_window)
+                        license_type=Gtk.License.GPL_3_0)
+        about.add_acknowledgement_section("Panel ve bulanıklık", (
+            "Dash to Panel: Jason DeRose, Charles Gagnon ve katkıcılar "
+            "https://github.com/home-sweet-gnome/dash-to-panel",
+            "Blur my Shell: aunetx ve katkıcılar https://github.com/aunetx/blur-my-shell"))
+        about.present(self.props.active_window)
 
 
 def main():

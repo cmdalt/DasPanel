@@ -5,6 +5,12 @@ PYTHON ?= /usr/bin/python3
 %:
 	dh $@
 
+override_dh_auto_build:
+	$(PYTHON) tools/build_shell.py $(CURDIR)/build/shell
+
+override_dh_auto_clean:
+	rm -rf $(CURDIR)/build
+
 override_dh_auto_test:
 	GSETTINGS_BACKEND=memory $(PYTHON) -m unittest tests.test_core tests.test_boot
 

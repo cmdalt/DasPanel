@@ -2,6 +2,8 @@
 
 from gi.repository import Gio, GLib
 
+from . import components
+
 _cache = {}
 
 
@@ -9,6 +11,9 @@ def get_settings(schema_id):
     """Şema kurulu değilse None döner (Gio.Settings böyle durumda süreci durdurur)."""
     if schema_id not in _cache:
         source = Gio.SettingsSchemaSource.get_default()
+        folder = components.schema_dir(schema_id)
+        if folder:
+            source = Gio.SettingsSchemaSource.new_from_directory(str(folder), source, True)
         schema = source.lookup(schema_id, True) if source else None
         _cache[schema_id] = Gio.Settings.new_full(schema, None, None) if schema else None
     return _cache[schema_id]

@@ -5,7 +5,7 @@ import shutil
 
 from gi.repository import Adw, Gio, GLib, Gtk
 
-from .. import maintenance, profiles, scaffold, settings, shell
+from .. import components, maintenance, profiles, scaffold, settings, shell
 from .command import CommandDialog
 from .common import action_button, confirm, in_thread
 
@@ -74,7 +74,9 @@ class ExtensionsPage(Adw.PreferencesPage):
         for group in self.groups:
             self.remove(group)
         self.groups = []
-        items = sorted(result[0].values(), key=lambda e: str(e.get("name", "")).casefold())
+        # Atölye'nin kendi bileşenleri Panel ve Bulanıklık sayfalarından yönetilir.
+        items = sorted((e for e in result[0].values() if e.get("uuid") not in components.UUIDS),
+                       key=lambda e: str(e.get("name", "")).casefold())
         for title, user in (("Kullanıcı eklentileri", True), ("Sistem eklentileri", False)):
             chosen = [e for e in items if (e.get("type") == shell.TYPE_USER) == user]
             if chosen or user:

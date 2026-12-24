@@ -5,9 +5,10 @@ import subprocess
 
 from gi.repository import Adw, Gtk
 
-from .. import catalog, shell
+from .. import catalog, components, shell
 from . import pages, rows
 from .bootpage import BootPage
+from .componentpage import ComponentPage
 
 
 def installed_shell_major():
@@ -32,6 +33,10 @@ class Window(Adw.ApplicationWindow):
         self.names = []
         for page in catalog.PAGES:
             self._add(page.name, page.title, page.icon, self._catalog_page(page))
+        for page, component in zip(catalog.COMPONENT_PAGES, components.COMPONENTS):
+            widget = ComponentPage(self, component)
+            self._add_groups(widget, page)
+            self._add(page.name, page.title, page.icon, widget)
         self.extensions = pages.ExtensionsPage(self)
         self._add("extensions", "Eklentiler", "application-x-addon-symbolic", self.extensions)
         self._add("boot", "Açılış", "system-shutdown-symbolic", BootPage(self))
@@ -78,9 +83,13 @@ class Window(Adw.ApplicationWindow):
         index = [n for n, _ in self.names].index(name)
         self.sidebar.select_row(self.sidebar.get_row_at_index(index))
 
-    @staticmethod
-    def _catalog_page(page):
+    def _catalog_page(self, page):
         widget = Adw.PreferencesPage()
+        self._add_groups(widget, page)
+        return widget
+
+    @staticmethod
+    def _add_groups(widget, page):
         for group in page.groups:
             built = [row for row in map(rows.build, group.items) if row]
             if built:
@@ -88,7 +97,6 @@ class Window(Adw.ApplicationWindow):
                 for row in built:
                     box.add(row)
                 widget.add(box)
-        return widget
 
     def toast(self, message):
         self.toasts.add_toast(Adw.Toast(title=message, use_markup=False))

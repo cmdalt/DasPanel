@@ -1,0 +1,106 @@
+"""Atölye ile gelen GNOME Shell bileşenleri: panel ve bulanıklık."""
+
+import json
+import os
+from dataclasses import dataclass
+from pathlib import Path
+
+INSTALLED = Path("/usr/share/gnome-shell/extensions")
+
+
+@dataclass(frozen=True)
+class Component:
+    name: str
+    uuid: str
+    original: str  # aynı işi yapan ayrı eklentinin kimliği
+    title: str
+    based_on: str
+    schema: str
+
+
+PANEL = Component("panel", "atolye-panel@atolye.org", "dash-to-panel@jderose9.github.com",
+                  "Atölye Panel", "Dash to Panel", "org.gnome.shell.extensions.dash-to-panel")
+BLUR = Component("blur", "atolye-blur@atolye.org", "blur-my-shell@aunetx",
+                 "Atölye Bulanıklık", "Blur my Shell", "org.gnome.shell.extensions.blur-my-shell")
+COMPONENTS = (PANEL, BLUR)
+UUIDS = frozenset(c.uuid for c in COMPONENTS)
+
+
+def directory():
+    """Kaynak dizininden çalışırken build/shell kullanılır."""
+    if os.environ.get("ATOLYE_SHELL_DIR"):
+        return Path(os.environ["ATOLYE_SHELL_DIR"])
+    built = Path(__file__).resolve().parents[1] / "build/shell"
+    return built if built.is_dir() else INSTALLED
+
+
+def schema_dir(schema_id):
+    """Şema bir bileşene aitse derlenmiş şemaların dizini, değilse None."""
+    for component in COMPONENTS:
+        if schema_id == component.schema or schema_id.startswith(component.schema + "."):
+            path = directory() / component.uuid / "schemas"
+            return path if (path / "gschemas.compiled").is_file() else None
+    return None
+
+
+# Panelin konumu, boyutu ve uzunluğu her ekran için ayrı, JSON olarak saklanır.
+
+def read_monitors(text, fallback):
+    values = _monitors(text)
+    return next(iter(values.values()), fallback)
+
+
+def write_monitors(text, value, count):
+    """Kayıtlı ekranların ve bağlı count ekranın değerini value yapar."""
+    values = dict.fromkeys(_monitors(text), value)
+    values.update((str(index), value) for index in range(max(count, 1)))
+    return json.dumps(values)
+
+
+def _monitors(text):
+    try:
+        values = json.loads(text)
+    except ValueError:
+        return {}
+    return values if isinstance(values, dict) else {}
+
+
+# GNOME Shell'in ListExtensions yanıtından bileşenin durumu.
+
+ACTIVE, ERROR, OUT_OF_DATE = 1, 3, 4
+TYPE_USER = 2  # kullanıcının ev dizininde; GNOME Shell kaldırabilir
+
+
+@dataclass(frozen=True)
+class Status:
+    on: bool = False  # bileşen açık ve çalışıyor
+    available: bool = True  # anahtar kullanılabilir
+    separate: bool = False  # ayrı eklenti aynı işi yapıyor
+    removable: bool = False  # kapalı, ayrı kurulmuş kopya kaldırılabilir
+    text: str = ""
+
+
+def in_use(info):
+    """Eklenti çalışıyor ya da açık olarak işaretli mi?"""
+    state = int(info.get("state", 0))
+    return state == ACTIVE or (state != OUT_OF_DATE and bool(info.get("enabled", False)))
+
+
+def status(component, extensions, disabled_all=False):
+    ours = extensions.get(component.uuid)
+    original = extensions.get(component.original)
+    if ours is None:
+        return Status(available=False, text="Oturumu kapatıp yeniden açınca kullanılabilir")
+    if disabled_all:
+        return Status(available=False,
+                      text="Eklentiler bölümündeki “Eklentileri kullan” ayarı kapalı")
+    if original and in_use(original):
+        return Status(separate=True, text=f"Şu anda ayrı {component.based_on} eklentisi "
+                      "çalışıyor. Açarsan onun yerine geçer, ayarların aynı kalır.")
+    state = int(ours.get("state", 0))
+    if state == OUT_OF_DATE:
+        return Status(available=False, text="Bu GNOME sürümüyle uyumsuz")
+    removable = bool(original) and original.get("type") == TYPE_USER and state == ACTIVE
+    if state == ERROR:
+        return Status(on=True, text=f"Hata: {ours.get('error', '')}".strip())
+    return Status(on=state == ACTIVE, removable=removable)

@@ -5,3 +5,4 @@ libexec/atolye-boot usr/libexec
 data/org.atolye.Atolye.desktop usr/share/applications
 data/org.atolye.Atolye.metainfo.xml usr/share/metainfo
 data/org.atolye.Atolye.svg usr/share/icons/hicolor/scalable/apps
+build/shell/* usr/share/gnome-shell/extensions

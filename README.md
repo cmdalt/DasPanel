@@ -8,6 +8,7 @@ Debian için GNOME özelleştirme ve geliştirme yardımcısı. Hedef sürüm De
 - Görünüm, yazı tipleri, üst çubuk ve masaüstü, pencereler, klavye ve fare
 - Mac klavyesi: Cmd, Option ve Ctrl tuşlarının yerini değiştirme
 - Açılış: Plymouth animasyonu oluşturma, GRUB menüsünü gizleme
+- Panel ve Bulanıklık: Dash to Panel ve Blur my Shell'in Atölye'ye gömülü sürümleri
 - Eklentiler: açma, kapatma, ayarlar, kaldırma
 - Bakım: güncelleme, gereksiz paketler, önbellek, günlükler, önerilen paketler
 - Profiller: ayarları dosyaya kaydetme, geri yükleme, sıfırlama
@@ -15,6 +16,7 @@ Debian için GNOME özelleştirme ve geliştirme yardımcısı. Hedef sürüm De
 
 ## Geliştirme
 
+    python3 tools/build_shell.py build/shell               # panel ve bulanıklık bileşenlerini derle
     python3 -m atolye                                      # kaynaktan çalıştır
     GSETTINGS_BACKEND=memory python3 -m atolye             # kendi ayarlarına dokunmadan dene
     python3 -m unittest                                    # testler
@@ -22,3 +24,12 @@ Debian için GNOME özelleştirme ve geliştirme yardımcısı. Hedef sürüm De
 
 Yeni bir ayar eklemek için `atolye/catalog.py` dosyasına bir satır yazmak yeterlidir.
 Arayüz, profiller ve sıfırlama bu listeyi kullanır.
+
+## Panel ve Bulanıklık
+
+`third_party/` içinde Dash to Panel (GPL-2.0-or-later) ve Blur my Shell (GPL-3.0-or-later)
+değiştirilmeden durur. `tools/build_shell.py` bunlardan `atolye-panel@atolye.org` ve
+`atolye-blur@atolye.org` bileşenlerini üretir. Ayar şemaları özgün eklentilerle aynıdır,
+bu yüzden önceki ayarlar geçerli kalır. `shell/guard.js`, özgün eklenti açıkken bileşeni
+bekletir; ikisi birlikte çalışmaz. Oturum açıkken kurulan bileşen, oturum kapatılıp
+yeniden açılınca görünür.

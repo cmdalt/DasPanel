@@ -4,6 +4,8 @@ import re
 
 from gi.repository import Gio, GLib
 
+from .components import ACTIVE, ERROR, OUT_OF_DATE, TYPE_USER  # noqa: F401
+
 BUS = "org.gnome.Shell.Extensions"
 PATH = "/org/gnome/Shell/Extensions"
 
@@ -11,8 +13,6 @@ STATES = {
     1: "Etkin", 2: "Kapalı", 3: "Hata", 4: "Bu GNOME sürümüyle uyumsuz",
     5: "İndiriliyor", 6: "Kapalı", 7: "Kapatılıyor", 8: "Açılıyor", 99: "Kaldırıldı",
 }
-ACTIVE, ERROR, OUT_OF_DATE = 1, 3, 4
-TYPE_USER = 2
 
 
 class ExtensionService:
