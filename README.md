@@ -8,6 +8,7 @@ Debian için GNOME özelleştirme ve geliştirme yardımcısı. Hedef sürüm De
 - Görünüm, yazı tipleri, üst çubuk ve masaüstü, pencereler, klavye ve fare
 - İmleç: fare imlecinin şeklini, rengini ve boyutunu seçme (`atolye/cursor.py`)
 - Pencere düğmeleri: kapatma, küçültme, büyütme tasarımı (`atolye/winbuttons.py`)
+  Kendi düğmesini çizen Electron uygulamaları için `atolye/electron.py`
 - Mac klavyesi: Cmd, Option ve Ctrl tuşlarının yerini değiştirme
 - Açılış: Plymouth animasyonu oluşturma, GRUB menüsünü gizleme
 - Panel ve Bulanıklık: Dash to Panel ve Blur my Shell'in Atölye'ye gömülü sürümleri

@@ -11,7 +11,7 @@ from pathlib import Path
 
 from gi.repository import GLib
 
-from . import settings
+from . import electron, settings
 from .design import data_home, read, write
 
 NAMES = ("close", "minimize", "maximize")
@@ -26,6 +26,11 @@ ICONS = (
     ("hover", "Fare üzerindeyken"),
     ("always", "Her zaman"),
     ("never", "Hiçbir zaman"),
+)
+ELECTRON = (
+    ("cover", "Büyük ve renkli"),
+    ("same", "Seçilen boyutta, gri halkalı"),
+    ("off", "Değiştirme"),
 )
 TOOLKITS = {"gtk-3.0": 3, "gtk-4.0": 4}
 STORE = "dugmeler.json"
@@ -51,6 +56,7 @@ class Design:
     show_minimize: bool = True
     show_maximize: bool = True
     flatpak: bool = True
+    electron: str = "cover"
 
 
 _GRAY, _RED = (0.45, 0.45, 0.48), (0.88, 0.11, 0.14)
@@ -74,6 +80,8 @@ def load():
         design.shape = "circle"
     if design.icons not in dict(ICONS):
         design.icons = "hover"
+    if design.electron not in dict(ELECTRON):
+        design.electron = "cover"
     design.size = min(32, max(10, design.size))
     design.gap = min(24, max(0, design.gap))
     return design
@@ -270,9 +278,24 @@ def apply(design, gsettings):
     gsettings.set_string("button-layout", layout(design))
 
 
+def apply_electron(design):
+    """Kendi düğmesini çizen uygulamalar. Kurulu programları taradığı için biraz sürebilir."""
+    if design.electron == "off":
+        electron.restore()
+        return []
+    plain, colors = design.shape == "plain", {}
+    for name in NAMES:
+        color = getattr(design, name)
+        ink = color if plain else _ink(color)
+        colors[name] = tuple("#" + "".join(f"{round(part * 255):02x}" for part in value)
+                             for value in (color, _shade(color, 0.14), ink))
+    return electron.apply(design, colors, design.electron == "cover")
+
+
 def restore(gsettings):
     for name in TOOLKITS:
         _unhook(config_home() / name)
+    electron.restore()
     previous = _previous()
     if previous.get("flatpak"):
         _flatpak_access(False, previous["flatpak"])
@@ -284,5 +307,5 @@ def restore(gsettings):
 
 
 def preset(index, design):
-    """Hazır örneği verir; Flatpak seçimi kullanıcının kalır."""
-    return replace(PRESETS[index][1], flatpak=design.flatpak)
+    """Hazır örneği verir; uygulama seçimleri kullanıcının kalır."""
+    return replace(PRESETS[index][1], flatpak=design.flatpak, electron=design.electron)

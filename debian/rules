@@ -13,7 +13,7 @@ override_dh_auto_clean:
 
 override_dh_auto_test:
 	GSETTINGS_BACKEND=memory $(PYTHON) -m unittest tests.test_core tests.test_boot tests.test_cursor \
-		tests.test_winbuttons
+		tests.test_winbuttons tests.test_electron
 
 override_dh_installsystemd:
 	dh_installsystemd --name=atolye-boot-ok --no-start

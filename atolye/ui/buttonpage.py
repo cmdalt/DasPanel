@@ -4,8 +4,8 @@ from dataclasses import replace
 
 from gi.repository import Adw, Gdk, GLib, Gtk
 
-from .. import settings, winbuttons
-from .common import action_button, color_row, spin_row
+from .. import electron, settings, winbuttons
+from .common import action_button, color_row, in_thread, spin_row
 
 ICONS = {"close": "window-close-symbolic", "minimize": "window-minimize-symbolic",
          "maximize": "window-maximize-symbolic"}
@@ -45,6 +45,7 @@ class ButtonPage(Adw.PreferencesPage):
         self.design = winbuttons.load()
         self.gsettings = settings.get_settings("org.gnome.desktop.wm.preferences")
         self.pending = 0
+        self.found = "Kurulu uygulamalar aranıyor…"
         # Kullanıcının gtk.css dosyasından sonra gelmeli ki önizleme ondan etkilenmesin.
         self.applied = _provider(Gtk.STYLE_PROVIDER_PRIORITY_USER + 1)
         self.preview = _provider(Gtk.STYLE_PROVIDER_PRIORITY_USER + 2)
@@ -53,6 +54,7 @@ class ButtonPage(Adw.PreferencesPage):
         self._build_editor()
         self._render()
         self._refresh()
+        in_thread(electron.find_apps, self._show_apps)
 
     def _build_static(self):
         view = Adw.PreferencesGroup(
@@ -70,10 +72,11 @@ class ButtonPage(Adw.PreferencesPage):
 
         actions = Adw.PreferencesGroup(
             description="GNOME ve öteki GTK uygulamalarında, LibreOffice'te görünür. Chrome ve "
-                        "Chromium'da Ayarlar › Görünüm bölümünden GTK temasını seçin. Firefox ve "
-                        "bazı uygulamalar kendi düğmelerini çizer.")
+                        "Chromium'da Ayarlar › Görünüm bölümünden GTK temasını seçin. Firefox "
+                        "kendi düğmelerini çizer.")
         self.apply_row = Adw.ActionRow(title="Düğmeleri uygula")
-        self.apply_row.add_suffix(action_button("Uygula", self._apply, "suggested-action"))
+        self.apply_button = action_button("Uygula", self._apply, "suggested-action")
+        self.apply_row.add_suffix(self.apply_button)
         actions.add(self.apply_row)
         self.back = Adw.ActionRow(title="Önceki düğmelere dön",
                                   subtitle="Eski görünümü ve yerleşimi geri getirir")
@@ -127,6 +130,9 @@ class ButtonPage(Adw.PreferencesPage):
         place.add(self._switch("Düğmeler solda", "", "left"))
         place.add(self._switch("Küçültme düğmesi", "", "show_minimize"))
         place.add(self._switch("Büyütme düğmesi", "", "show_maximize"))
+        self.electron = self._combo("Electron uygulamaları", "electron", winbuttons.ELECTRON)
+        self.electron.set_subtitle(self.found)
+        place.add(self.electron)
         if winbuttons.has_flatpak():
             place.add(self._switch(
                 "Flatpak uygulamalarına da uygula",
@@ -134,6 +140,17 @@ class ButtonPage(Adw.PreferencesPage):
         self.editor = [look, colors, place]
         for group in self.editor:
             self.add(group)
+
+    def _show_apps(self, apps):
+        if isinstance(apps, Exception):
+            apps = []
+        ready = sorted({app.name for app in apps if app.supported})
+        old = sorted({app.name for app in apps if not app.supported} - set(ready))
+        lines = [", ".join(ready)] if ready else []
+        if old:
+            lines.append("Electron sürümü eski olduğu için değişmez: " + ", ".join(old))
+        self.found = GLib.markup_escape_text("\n".join(lines) or "Kurulu uygulama bulunamadı")
+        self.electron.set_subtitle(self.found)
 
     def _combo(self, title, field, options):
         names = [name for name, _ in options]
@@ -191,14 +208,22 @@ class ButtonPage(Adw.PreferencesPage):
         self.back.set_visible(ours)
 
     def _apply(self):
+        design = replace(self.design)
         try:
-            winbuttons.apply(replace(self.design), self.gsettings)
+            winbuttons.apply(design, self.gsettings)
         except OSError as error:
             self.window.toast(str(error))
             return
         self.applied.load_from_string(winbuttons.css(self.design, 4))
         self._refresh()
-        self.window.toast("Uygulandı. Her yerde görmek için oturumu kapatıp açın")
+        self.apply_button.set_sensitive(False)
+
+        def done(result):
+            self.apply_button.set_sensitive(True)
+            self.window.toast(str(result) if isinstance(result, Exception) else
+                              "Uygulandı. Her yerde görmek için oturumu kapatıp açın")
+
+        in_thread(lambda: winbuttons.apply_electron(design), done)
 
     def _restore(self):
         try:

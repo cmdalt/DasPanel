@@ -266,6 +266,7 @@ class Ui(unittest.TestCase):
             self.assertTrue(wait(lambda: not page.pending))
             self.assertIsNone(bar.get_start_widget())
             page._apply()
+            self.assertTrue(wait(page.apply_button.get_sensitive))
             self.assertTrue(page.back.get_visible())
             self.assertEqual(page.gsettings.get_string("button-layout"), "appmenu:minimize,close")
             page._restore()
