@@ -9,6 +9,7 @@ from .. import catalog, components, shell
 from . import pages, rows
 from .bootpage import BootPage
 from .componentpage import ComponentPage, ComponentSwitch
+from .cursorpage import CursorPage
 
 
 def installed_shell_major():
@@ -33,6 +34,8 @@ class Window(Adw.ApplicationWindow):
         self.names = []
         for page in catalog.PAGES:
             self._add(page.name, page.title, page.icon, self._catalog_page(page))
+            if page.name == "appearance":
+                self._add("cursor", "İmleç", "input-mouse-symbolic", CursorPage(self))
         for page, component in zip(catalog.COMPONENT_PAGES, components.COMPONENTS):
             widget = ComponentPage(self, component)
             self._add_groups(widget, page)

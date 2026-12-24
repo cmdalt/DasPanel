@@ -14,6 +14,7 @@ import gi
 gi.require_version("GdkPixbuf", "2.0")
 
 from atolye import boot, bootanim  # noqa: E402
+from atolye.design import data_home  # noqa: E402
 
 CONFIG = "# eski grub.cfg\n"
 
@@ -212,7 +213,8 @@ class Drawing(FakeSystem):
         design = bootanim.Design(style="ring", color=(1.0, 0.5, 0.0))
         bootanim.save(design)
         self.assertEqual(bootanim.load(), design)
-        bootanim._store().write_text('{"style": "yok", "color": [1], "size": "x"}')
+        (data_home() / "atolye" / bootanim.STORE).write_text(
+            '{"style": "yok", "color": [1], "size": "x"}')
         self.assertEqual(bootanim.load(), bootanim.Design())
 
 

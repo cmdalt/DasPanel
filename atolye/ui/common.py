@@ -2,7 +2,7 @@
 
 import threading
 
-from gi.repository import Adw, GLib, Gtk
+from gi.repository import Adw, Gdk, GLib, Gtk
 
 
 def in_thread(work, done):
@@ -32,3 +32,26 @@ def action_button(label, clicked, *classes):
     button = Gtk.Button(label=label, valign=Gtk.Align.CENTER, css_classes=list(classes))
     button.connect("clicked", lambda *_: clicked())
     return button
+
+
+def spin_row(title, value, low, high, step, changed, digits=0):
+    row = Adw.SpinRow.new_with_range(low, high, step)
+    row.set_title(title)
+    row.set_digits(digits)
+    row.set_value(value)
+    kind = float if digits else int
+    row.connect("notify::value", lambda r, _p: changed(kind(r.get_value())))
+    return row
+
+
+def color_row(title, rgb, changed):
+    rgba = Gdk.RGBA()
+    rgba.red, rgba.green, rgba.blue = rgb
+    rgba.alpha = 1
+    button = Gtk.ColorDialogButton(dialog=Gtk.ColorDialog(with_alpha=False), rgba=rgba,
+                                   valign=Gtk.Align.CENTER)
+    button.connect("notify::rgba", lambda b, _p: changed(
+        (b.get_rgba().red, b.get_rgba().green, b.get_rgba().blue)))
+    row = Adw.ActionRow(title=title)
+    row.add_suffix(button)
+    return row

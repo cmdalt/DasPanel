@@ -7,7 +7,7 @@ from gi.repository import Adw, Gdk, Gio, GLib, Gtk
 
 from .. import boot, bootanim, maintenance
 from .command import CommandDialog
-from .common import action_button, confirm, in_thread
+from .common import action_button, color_row, confirm, in_thread, spin_row
 
 HELPER = ("pkexec", "/usr/libexec/atolye-boot")
 WIDTH, HEIGHT, SCALE = 560, 315, 0.4375  # 1280x720 ekranın önizlemesi
@@ -75,25 +75,12 @@ class BootPage(Adw.PreferencesPage):
         self.add(actions)
 
     def _spin(self, title, field, low, high, step, digits=0):
-        row = Adw.SpinRow.new_with_range(low, high, step)
-        row.set_title(title)
-        row.set_digits(digits)
-        row.set_value(getattr(self.design, field))
-        kind = float if digits else int
-        row.connect("notify::value", lambda r, _p: self._change(field, kind(r.get_value())))
-        return row
+        return spin_row(title, getattr(self.design, field), low, high, step,
+                        lambda value: self._change(field, value), digits)
 
     def _color_row(self, title, field):
-        rgba = Gdk.RGBA()
-        rgba.red, rgba.green, rgba.blue = getattr(self.design, field)
-        rgba.alpha = 1
-        button = Gtk.ColorDialogButton(dialog=Gtk.ColorDialog(with_alpha=False), rgba=rgba,
-                                       valign=Gtk.Align.CENTER)
-        button.connect("notify::rgba", lambda b, _p: self._change(
-            field, (b.get_rgba().red, b.get_rgba().green, b.get_rgba().blue)))
-        row = Adw.ActionRow(title=title)
-        row.add_suffix(button)
-        return row
+        return color_row(title, getattr(self.design, field),
+                         lambda value: self._change(field, value))
 
     def _file_row(self, title, field, types):
         row = Adw.ActionRow(title=title, use_markup=False, subtitle_lines=1)

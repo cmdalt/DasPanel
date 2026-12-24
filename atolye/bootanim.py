@@ -5,13 +5,14 @@ import json
 import math
 import os
 import shutil
-from dataclasses import asdict, dataclass, fields
+from dataclasses import dataclass
 from pathlib import Path
 
 import cairo
 from gi.repository import GdkPixbuf, GLib
 
 from .boot import LOGO_GAP, MAX_FRAMES
+from .design import read, write
 
 STYLES = (
     ("dots", "Dönen noktalar"),
@@ -23,6 +24,7 @@ STYLES = (
 TICKS = 2  # Plymouth saniyede yaklaşık 50 kez yeniler; kare başına 2 -> 25 kare/sn
 FPS = 50 // TICKS
 MAX_GIF_SIDE = 600
+STORE = "acilis.json"
 
 
 class DesignError(Exception):
@@ -41,37 +43,16 @@ class Design:
     seconds: float = 1.6  # bir turun süresi
 
 
-def _store():
-    base = os.environ.get("XDG_DATA_HOME") or os.path.expanduser("~/.local/share")
-    return Path(base) / "atolye" / "acilis.json"
-
-
 def load():
     """Son tasarımı okur; bozuk alanlar yerine varsayılan kullanılır."""
-    design = Design()
-    try:
-        data = json.loads(_store().read_text(encoding="utf-8"))
-        for field in fields(Design):
-            default, value = getattr(design, field.name), data.get(field.name)
-            if isinstance(default, tuple):
-                if isinstance(value, list) and len(value) == 3:
-                    setattr(design, field.name, tuple(min(1.0, max(0.0, float(c))) for c in value))
-            elif isinstance(default, str):
-                if isinstance(value, str):
-                    setattr(design, field.name, value)
-            elif isinstance(value, (int, float)):
-                setattr(design, field.name, type(default)(value))
-    except (OSError, ValueError, TypeError, AttributeError):
-        pass
+    design = read(Design(), STORE)
     if design.style not in dict(STYLES):
         design.style = "dots"
     return design
 
 
 def save(design):
-    path = _store()
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(asdict(design), indent=2), encoding="utf-8")
+    write(design, STORE)
 
 
 def _surface(pixbuf):

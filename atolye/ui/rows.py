@@ -16,6 +16,7 @@ CSS = """
 .accent-dot { min-width: 22px; min-height: 22px; padding: 0; border-radius: 99px; }
 .accent-dot:checked { outline: 2px solid currentColor; outline-offset: 2px; }
 .log { padding: 12px; }
+.cursor-shape { padding: 8px; }
 """ + "".join(f".accent-{name} {{ background: {color}; }}\n"
               for name, (_, color) in ACCENTS.items())
 

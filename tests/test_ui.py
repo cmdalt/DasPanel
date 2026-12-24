@@ -21,7 +21,7 @@ except (ImportError, ValueError):
     READY = False
 
 if READY:
-    from atolye import catalog, components, effects, profiles, settings
+    from atolye import catalog, components, cursor, effects, profiles, settings
     from atolye.ui import rows
     from atolye.ui.command import CommandDialog
     from atolye.ui.componentpage import ComponentPage
@@ -228,6 +228,25 @@ class Ui(unittest.TestCase):
         self.assertFalse(page.problem.get_visible())
         page._show_frame()
         self.assertIsNotNone(page.picture.get_paintable())
+
+    def test_cursor_page(self):
+        page = self.window.stack.get_child_by_name("cursor")
+        before = page.picture.get_paintable()
+        page.shapes["drop"][0].set_active(True)
+        page._change("size", 56)
+        self.assertTrue(wait(lambda: not page.pending))
+        self.assertIsNot(page.picture.get_paintable(), before)
+        self.assertEqual((page.design.shape, page.design.size), ("drop", 56))
+        page.gsettings.set_string("cursor-theme", "Eski")
+        with mock.patch.dict(os.environ, HOME=self.folder.name):
+            page._apply()
+            self.assertTrue(wait(lambda: page.back.get_visible()))
+        self.assertTrue(Path(self.folder.name, "icons/Atolye-imlec-1/cursors/default").is_file())
+        self.assertEqual(page.gsettings.get_int("cursor-size"), 56)
+        cursor.restore(page.gsettings)
+        self.assertEqual(page.gsettings.get_string("cursor-theme"), "Eski")
+        self.assertFalse(page.back.get_visible())
+        page.gsettings.reset("cursor-theme")
 
     def test_create_extension(self):
         page = self.window.stack.get_child_by_name("developer")
