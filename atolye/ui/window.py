@@ -7,6 +7,7 @@ from gi.repository import Adw, Gtk
 
 from .. import catalog, shell
 from . import pages, rows
+from .bootpage import BootPage
 
 
 def installed_shell_major():
@@ -33,6 +34,7 @@ class Window(Adw.ApplicationWindow):
             self._add(page.name, page.title, page.icon, self._catalog_page(page))
         self.extensions = pages.ExtensionsPage(self)
         self._add("extensions", "Eklentiler", "application-x-addon-symbolic", self.extensions)
+        self._add("boot", "Açılış", "system-shutdown-symbolic", BootPage(self))
         self._add("maintenance", "Bakım", "software-update-available-symbolic",
                   pages.MaintenancePage(self))
         self._add("profiles", "Profiller", "document-save-symbolic", pages.ProfilesPage(self))

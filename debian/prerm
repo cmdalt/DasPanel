@@ -1,0 +1,8 @@
+#!/bin/sh
+set -e
+# Plymouth ve GRUB ayarlarını paket kaldırılmadan önce eski haline getir.
+if [ "$1" = remove ] && [ -x /usr/libexec/atolye-boot ]; then
+    /usr/libexec/atolye-boot reset || echo "atolye: açılış ayarları geri alınamadı" >&2
+fi
+#DEBHELPER#
+exit 0

@@ -37,6 +37,7 @@ TASKS = (
 )
 
 PACKAGES = (
+    ("plymouth", "Plymouth", "Açılış animasyonu için gerekir"),
     ("gnome-shell-extension-manager", "Eklenti Yöneticisi", "Eklentileri uygulama içinden arar ve kurar"),
     ("gnome-tweaks", "GNOME İnce Ayarlar", "Başlangıç uygulamaları gibi ek ayarlar"),
     ("gnome-shell-extension-dashtodock", "Dash to Dock", "Uygulama çubuğunu masaüstünde tutar"),

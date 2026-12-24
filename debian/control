@@ -2,14 +2,14 @@ Source: atolye
 Section: gnome
 Priority: optional
 Maintainer: Atolye Developers <atolye@localhost>
-Build-Depends: debhelper-compat (= 13), python3:any, python3-gi <!nocheck>, gsettings-desktop-schemas <!nocheck>
+Build-Depends: debhelper-compat (= 13), python3:any, python3-gi <!nocheck>, python3-cairo <!nocheck>, gir1.2-gdkpixbuf-2.0 <!nocheck>, gsettings-desktop-schemas <!nocheck>
 Standards-Version: 4.7.0
 Rules-Requires-Root: no
 
 Package: atolye
 Architecture: all
-Depends: ${misc:Depends}, python3:any (>= 3.11), python3-gi, gir1.2-gtk-4.0 (>= 4.10), gir1.2-adw-1 (>= 1.5), gsettings-desktop-schemas, pkexec
-Recommends: gnome-shell, mutter-common
+Depends: ${misc:Depends}, python3:any (>= 3.11), python3-gi, python3-cairo, gir1.2-gdkpixbuf-2.0, gir1.2-gtk-4.0 (>= 4.10), gir1.2-adw-1 (>= 1.5), gsettings-desktop-schemas, pkexec
+Recommends: gnome-shell, mutter-common, plymouth, plymouth-label
 Suggests: gnome-shell-extension-manager, mutter-dev-bin
 Description: customize and maintain the GNOME desktop
  Atolye changes GNOME appearance, font, window and input settings, manages

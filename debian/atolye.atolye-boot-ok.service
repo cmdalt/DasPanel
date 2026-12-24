@@ -1,0 +1,12 @@
+[Unit]
+Description=Record that the system started, so that GRUB stays hidden
+ConditionPathExists=/etc/grub.d/45_atolye
+ConditionPathExists=/boot/grub/grubenv
+After=multi-user.target display-manager.service hibernate.target hybrid-sleep.target suspend-then-hibernate.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/grub-editenv /boot/grub/grubenv unset atolye_boot
+
+[Install]
+WantedBy=graphical.target hibernate.target hybrid-sleep.target suspend-then-hibernate.target

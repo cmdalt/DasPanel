@@ -157,6 +157,20 @@ class Ui(unittest.TestCase):
         wait(lambda: result)
         self.assertTrue(dialog.get_can_close())
 
+    def test_boot_page(self):
+        page = self.window.stack.get_child_by_name("boot")
+        self.assertTrue(page.frames)
+        page._change("style", "gif")
+        self.assertTrue(wait(lambda: page.gif.get_visible() and not page.frames))
+        self.assertIn("GIF", page.problem.get_label())
+        self.assertFalse(page.install_button.get_sensitive())
+        page._change("style", "wave")
+        page._change("seconds", 2.0)
+        self.assertTrue(wait(lambda: len(page.frames) == 50))
+        self.assertFalse(page.problem.get_visible())
+        page._show_frame()
+        self.assertIsNotNone(page.picture.get_paintable())
+
     def test_create_extension(self):
         page = self.window.stack.get_child_by_name("developer")
         page.shell_major = lambda: 48
