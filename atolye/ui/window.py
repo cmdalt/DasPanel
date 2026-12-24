@@ -8,6 +8,7 @@ from gi.repository import Adw, Gtk
 from .. import catalog, components, shell
 from . import pages, rows
 from .bootpage import BootPage
+from .buttonpage import ButtonPage
 from .componentpage import ComponentPage, ComponentSwitch
 from .cursorpage import CursorPage
 
@@ -36,6 +37,9 @@ class Window(Adw.ApplicationWindow):
             self._add(page.name, page.title, page.icon, self._catalog_page(page))
             if page.name == "appearance":
                 self._add("cursor", "İmleç", "input-mouse-symbolic", CursorPage(self))
+            if page.name == "windows":
+                self._add("buttons", "Pencere düğmeleri", "window-close-symbolic",
+                          ButtonPage(self))
         for page, component in zip(catalog.COMPONENT_PAGES, components.COMPONENTS):
             widget = ComponentPage(self, component)
             self._add_groups(widget, page)

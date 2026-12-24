@@ -21,7 +21,7 @@ except (ImportError, ValueError):
     READY = False
 
 if READY:
-    from atolye import catalog, components, cursor, effects, profiles, settings
+    from atolye import catalog, components, cursor, effects, profiles, settings, winbuttons
     from atolye.ui import rows
     from atolye.ui.command import CommandDialog
     from atolye.ui.componentpage import ComponentPage
@@ -247,6 +247,38 @@ class Ui(unittest.TestCase):
         self.assertEqual(page.gsettings.get_string("cursor-theme"), "Eski")
         self.assertFalse(page.back.get_visible())
         page.gsettings.reset("cursor-theme")
+
+    def test_button_page(self):
+        page = self.window.stack.get_child_by_name("buttons")
+        config = Path(self.folder.name, "config")
+        with mock.patch.dict(os.environ, XDG_CONFIG_HOME=str(config)), \
+                mock.patch.object(winbuttons, "has_flatpak", lambda: False):
+            for index in range(len(winbuttons.PRESETS)):
+                page._use(index)
+            page._use(0)
+            self.assertEqual(len(page.editor), 3)
+            bar = page.bars[0]
+            names = [c.get_css_classes()[0] for c in children(bar.get_start_widget())
+                     if isinstance(c, Gtk.Button)]
+            self.assertEqual(names, ["close", "minimize", "maximize"])
+            page._change("left", False)
+            page._change("show_maximize", False)
+            self.assertTrue(wait(lambda: not page.pending))
+            self.assertIsNone(bar.get_start_widget())
+            page._apply()
+            self.assertTrue(page.back.get_visible())
+            self.assertEqual(page.gsettings.get_string("button-layout"), "appmenu:minimize,close")
+            page._restore()
+            self.assertFalse(page.back.get_visible())
+            self.assertIsNone(page.gsettings.get_user_value("button-layout"))
+
+    def test_button_css_is_valid(self):
+        errors = []
+        provider = Gtk.CssProvider()
+        provider.connect("parsing-error", lambda _p, _s, error: errors.append(error.message))
+        for _label, design in winbuttons.PRESETS:
+            provider.load_from_string(winbuttons.css(design, 4))
+        self.assertEqual(errors, [])
 
     def test_create_extension(self):
         page = self.window.stack.get_child_by_name("developer")

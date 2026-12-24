@@ -1,3 +1,10 @@
+atolye (0.8.0) unstable; urgency=medium
+
+  * Add a page that designs the close, minimize and maximize buttons of
+    windows: ready-made styles such as Mac, and own shape, colours and size.
+
+ -- Atolye Developers <atolye@localhost>  Thu, 24 Dec 2026 23:58:00 +0000
+
 atolye (0.7.0) unstable; urgency=medium
 
   * Add a page that draws a mouse pointer theme: shape, colours, outline,
