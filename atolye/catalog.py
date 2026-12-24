@@ -181,9 +181,9 @@ PAGES = (
                    ("fingers", "İki parmakla"),
                    ("areas", "Sağ alt köşeyle"),
                    ("none", "Kapalı")),
-        ), switch=(GESTURES, "Üç parmakla pencere taşı",
-                   "Pencerenin üstünde üç parmağını sürükle. Çalışma alanı ve Etkinlikler "
-                   "hareketleri dört parmakla çalışır.")),
+        ), switch=(GESTURES, "Üç parmakla sürükle",
+                   "Başlık çubuğunda pencereyi taşır, metnin üstünde metni seçer. "
+                   "Çalışma alanı ve Etkinlikler hareketleri dört parmakla çalışır.")),
         Group("Fare", (
             switch(MOUSE, "natural-scroll", "Doğal kaydırma"),
             choice(MOUSE, "accel-profile", "İvme",

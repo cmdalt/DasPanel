@@ -1,3 +1,10 @@
+atolye (0.6.0) unstable; urgency=medium
+
+  * Make the three-finger drag act like holding the left button: it selects
+    text, and moves a window when it starts on the title bar.
+
+ -- Atolye Developers <atolye@localhost>  Thu, 24 Dec 2026 23:30:00 +0000
+
 atolye (0.5.0) unstable; urgency=medium
 
   * Add a GNOME Shell component that moves windows with a three-finger
