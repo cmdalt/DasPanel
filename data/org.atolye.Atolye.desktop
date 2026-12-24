@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Atölye
+Comment=Customize and maintain the GNOME desktop
+Comment[tr]=GNOME masaüstünü özelleştirin ve bakımını yapın
+Exec=atolye
+Icon=org.atolye.Atolye
+Terminal=false
+Categories=GNOME;GTK;Settings;DesktopSettings;
+Keywords=tweak;theme;extension;font;tema;eklenti;yazı tipi;özelleştir;
+StartupNotify=true

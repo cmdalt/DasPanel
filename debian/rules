@@ -1,0 +1,13 @@
+#!/usr/bin/make -f
+export PYTHONDONTWRITEBYTECODE = 1
+PYTHON ?= /usr/bin/python3
+
+%:
+	dh $@
+
+override_dh_auto_test:
+	GSETTINGS_BACKEND=memory $(PYTHON) -m unittest tests.test_core
+
+# xz: Debian araçlarının varsayılanı; paket başka bir dağıtımda derlense de aynı kalır.
+override_dh_builddeb:
+	dh_builddeb -- -Zxz

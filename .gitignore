@@ -1,0 +1,6 @@
+__pycache__/
+/debian/.debhelper/
+/debian/atolye/
+/debian/files
+/debian/*.substvars
+/debian/debhelper-build-stamp

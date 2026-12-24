@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>org.atolye.Atolye</id>
+  <name>Atölye</name>
+  <summary>Customize and maintain the GNOME desktop on Debian</summary>
+  <summary xml:lang="tr">Debian için GNOME özelleştirme ve geliştirme yardımcısı</summary>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>GPL-3.0-or-later</project_license>
+  <description>
+    <p>Change appearance, fonts, window and input settings, manage extensions, run package maintenance, save settings profiles and start new GNOME Shell extensions.</p>
+    <p xml:lang="tr">Görünüm, yazı tipi, pencere ve girdi ayarlarını değiştirin, eklentileri yönetin, paket bakımı yapın, ayar profilleri kaydedin ve yeni GNOME Shell eklentileri oluşturun.</p>
+  </description>
+  <launchable type="desktop-id">org.atolye.Atolye.desktop</launchable>
+  <content_rating type="oars-1.1"/>
+  <releases><release version="0.1.0" date="2026-12-24"/></releases>
+</component>
