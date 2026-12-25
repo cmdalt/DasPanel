@@ -12,8 +12,6 @@ import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import * as PanelMenu from 'resource:///org/gnome/shell/ui/panelMenu.js';
 import * as PopupMenu from 'resource:///org/gnome/shell/ui/popupMenu.js';
 import * as SystemActions from 'resource:///org/gnome/shell/misc/systemActions.js';
-import {Slider} from 'resource:///org/gnome/shell/ui/slider.js';
-import {getMixerControl} from 'resource:///org/gnome/shell/ui/status/volume.js';
 import {InjectionManager} from 'resource:///org/gnome/shell/extensions/extension.js';
 import {ExtensionState} from 'resource:///org/gnome/shell/misc/extensionUtils.js';
 
@@ -28,14 +26,12 @@ const OLD_BLUR_BRIGHTNESS = 0.6;
 const ROLES = ['logo', 'files'].map(name => `atolye-mac-${name}`);
 const [LOGO, FILES] = ROLES;
 const WIFI = 'atolye-mac-wifi';
-const SOUND = 'atolye-mac-sound';
 const POWER = 'atolye-mac-power';
 const SHUTDOWN = 'atolye-mac-shutdown';
 // status-order ayarındaki adlar
 const ORDER = {
     'clock': 'dateMenu',
     'wifi': WIFI,
-    'sound': SOUND,
     'battery': POWER,
     'control-center': 'quickSettings',
     'shutdown': SHUTDOWN,
@@ -43,7 +39,7 @@ const ORDER = {
 // group-order ayarındaki adlar; apps panelin kendi uygulama listesidir
 const GROUP = {'start': LOGO, 'files': FILES};
 const GROUP_NAMES = ['start', 'files', 'apps', 'extras'];
-const STATUS_ROLES = [WIFI, SOUND, POWER, SHUTDOWN];
+const STATUS_ROLES = [WIFI, POWER, SHUTDOWN];
 // Mikrofon, kamera, konum ve ekran paylaşımı kullanılırken çubukta görünmeye devam eder.
 const KEPT_INDICATORS = ['_remoteAccess', '_camera', '_volumeInput', '_location', '_unsafeMode'];
 
@@ -51,7 +47,6 @@ const KEPT_INDICATORS = ['_remoteAccess', '_camera', '_volumeInput', '_location'
 const LEFT_KEYS = {[LOGO]: 'show-start', [FILES]: 'show-files', dateMenu: 'show-clock'};
 const STATUS_KEYS = {
     [WIFI]: 'show-wifi',
-    [SOUND]: 'show-sound',
     [POWER]: 'show-battery',
     [SHUTDOWN]: 'show-shutdown',
 };
@@ -306,7 +301,7 @@ class TopBar {
     }
 }
 
-// Wi-Fi, ses, pil ve kapatma, sistem menüsünden ayrılıp kendi menüsü olan düğmeler olur.
+// Wi-Fi, pil ve kapatma, sistem menüsünden ayrılıp kendi menüsü olan düğmeler olur.
 // Sistem menüsünde kalanlar tek bir Denetim Merkezi simgesinin altında durur.
 // Durum GNOME'un kendi göstergelerinden okunur; onlar yalnızca çubukta gizlenir.
 
@@ -328,18 +323,12 @@ class StatusButtons {
     }
 
     _setup() {
-        const {_volumeOutput: volume, _system: system, _backgroundApps: last} = this._quick;
-        if (!volume || !system || !last)
+        const {_system: system, _backgroundApps: last} = this._quick;
+        if (!system || !last)
             return false;
-        this._volume = volume;
         this._system = system;
 
         this._setupWifi();
-
-        const sound = this._addButton(SOUND, 'Ses', this._mirrorIcon(volume._indicator), menu => this._fillSound(menu));
-        volume._indicator.bind_property('visible', sound, 'visible', GObject.BindingFlags.SYNC_CREATE);
-        sound.connect('scroll-event', (_actor, event) =>
-            volume._handleScrollEvent(volume._output, event));
 
         const power = this._addButton(POWER, 'Pil', this._mirrorIcon(system._indicator),
             menu => this._fillPower(menu));
@@ -547,53 +536,6 @@ class StatusButtons {
                 box.set_child_above_sibling(container, null);
         }
         this._apply();
-    }
-
-    _fillSound(menu) {
-        const output = this._volume._output;
-        const item = new PopupMenu.PopupBaseMenuItem({
-            activate: false, hover: false, style_class: 'atolye-mac-volume',
-        });
-        const icon = new St.Icon({style_class: 'popup-menu-icon'});
-        const mute = new St.Button({child: icon, can_focus: true, accessible_name: 'Sesi kapat/aç'});
-        mute.connect('clicked', () => output.emit('icon-clicked'));
-        const slider = new Slider(0);
-        slider.x_expand = true;
-        slider.accessible_name = 'Ses düzeyi';
-        // Asıl iş GNOME'un kendi kaydırıcısında; buradaki onunla birlikte hareket eder.
-        const bindings = [
-            output.bind_property('icon-name', icon, 'icon-name', GObject.BindingFlags.SYNC_CREATE),
-            output.slider.bind_property('maximum-value', slider, 'maximum-value',
-                GObject.BindingFlags.SYNC_CREATE),
-            output.slider.bind_property('value', slider, 'value',
-                GObject.BindingFlags.SYNC_CREATE | GObject.BindingFlags.BIDIRECTIONAL),
-        ];
-        slider.connect('drag-begin', () => output.slider.emit('drag-begin'));
-        slider.connect('drag-end', () => output.slider.emit('drag-end'));
-        item.connect('destroy', () => bindings.forEach(binding => binding.unbind()));
-        item.add_child(mute);
-        item.add_child(slider);
-        menu.addMenuItem(item);
-
-        const control = getMixerControl();
-        const sink = control.get_default_sink();
-        const active = sink ? control.lookup_device_from_stream(sink)?.get_id() : null;
-        const devices = [...output._deviceItems.keys()]
-            .map(id => [id, control.lookup_output_id(id)])
-            .filter(([, device]) => device);
-        if (devices.length) {
-            menu.addMenuItem(new PopupMenu.PopupSeparatorMenuItem('Çıkış'));
-            for (const [id, {description, origin}] of devices) {
-                this._addChoice(menu, origin ? `${description} – ${origin}` : description,
-                    id === active, () => {
-                        const device = control.lookup_output_id(id);
-                        if (device)
-                            control.change_output(device);
-                    });
-            }
-        }
-        menu.addMenuItem(new PopupMenu.PopupSeparatorMenuItem());
-        menu.addSettingsAction('Ses ayarları', 'gnome-sound-panel.desktop');
     }
 
     _fillPower(menu) {

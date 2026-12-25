@@ -1,3 +1,10 @@
+atolye (0.11.1) unstable; urgency=medium
+
+  * The separate sound button is gone from the panel. Sound stays in the
+    control center menu.
+
+ -- Atolye Developers <atolye@localhost>  Fri, 25 Dec 2026 14:55:00 +0000
+
 atolye (0.11.0) unstable; urgency=medium
 
   * Blur is gone, both the component and its page. GNOME skipped painting it when

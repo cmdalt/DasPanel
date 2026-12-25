@@ -19,12 +19,11 @@
     <key name="show-files" type="b"><default>true</default><summary>Files menüsü</summary></key>
     <key name="show-clock" type="b"><default>true</default><summary>Tarih ve saat</summary></key>
     <key name="show-wifi" type="b"><default>true</default><summary>Wi-Fi düğmesi</summary></key>
-    <key name="show-sound" type="b"><default>true</default><summary>Ses düğmesi</summary></key>
     <key name="show-battery" type="b"><default>true</default><summary>Pil düğmesi</summary></key>
     <key name="show-control-center" type="b"><default>true</default><summary>Denetim Merkezi</summary></key>
     <key name="show-shutdown" type="b"><default>true</default><summary>Kapatma düğmesi</summary></key>
     <key name="status-order" type="as">
-      <default>['clock', 'wifi', 'sound', 'battery', 'control-center', 'shutdown']</default>
+      <default>['clock', 'wifi', 'battery', 'control-center', 'shutdown']</default>
       <summary>Sağdaki öğelerin soldan sağa sırası</summary>
     </key>
     <key name="group-order" type="as">

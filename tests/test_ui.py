@@ -268,10 +268,10 @@ class Ui(unittest.TestCase):
         down = next(b for b in children(row) if isinstance(b, Gtk.Button)
                     and b.get_tooltip_text() == "Wi-Fi: Aşağı taşı")
         down.emit("clicked")
-        self.assertEqual(gsettings.get_strv("status-order")[:3], ["clock", "sound", "wifi"])
-        self.assertEqual(shown()[:3], ["Tarih ve saat", "Ses", "Wi-Fi"])
+        self.assertEqual(gsettings.get_strv("status-order")[:3], ["clock", "battery", "wifi"])
+        self.assertEqual(shown()[:3], ["Tarih ve saat", "Pil", "Wi-Fi"])
         gsettings.reset("status-order")
-        self.assertEqual(shown()[:3], ["Tarih ve saat", "Wi-Fi", "Ses"])
+        self.assertEqual(shown()[:3], ["Tarih ve saat", "Wi-Fi", "Pil"])
 
     def test_rows_follow_panel_layout(self):
         if not settings.has_key(catalog.PANEL, "atolye-merged"):

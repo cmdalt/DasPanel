@@ -254,7 +254,6 @@ COMPONENT_PAGES = (
             switch(MAC_SCHEMA, "show-files", "Files menüsü"),
             switch(MAC_SCHEMA, "show-clock", "Tarih ve saat"),
             switch(MAC_SCHEMA, "show-wifi", "Wi-Fi düğmesi"),
-            switch(MAC_SCHEMA, "show-sound", "Ses düğmesi"),
             switch(MAC_SCHEMA, "show-battery", "Pil düğmesi"),
             switch(MAC_SCHEMA, "show-control-center", "Denetim Merkezi"),
             switch(MAC_SCHEMA, "show-shutdown", "Kapatma düğmesi"),
@@ -262,7 +261,7 @@ COMPONENT_PAGES = (
                    "Kapalıyken tarih ve saat üst panelin ortasında durur", panels="split"),
             Item("order", MAC_SCHEMA, "status-order", "Sağdaki simgelerin sırası",
                  "Soldan sağa", choices=(
-                     ("clock", "Tarih ve saat"), ("wifi", "Wi-Fi"), ("sound", "Ses"),
+                     ("clock", "Tarih ve saat"), ("wifi", "Wi-Fi"),
                      ("battery", "Pil"), ("control-center", "Denetim Merkezi"),
                      ("shutdown", "Kapatma"),
                  )),
