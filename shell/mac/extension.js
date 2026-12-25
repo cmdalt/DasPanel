@@ -5,6 +5,8 @@ import Clutter from 'gi://Clutter';
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 import GObject from 'gi://GObject';
+import Pango from 'gi://Pango';
+import Shell from 'gi://Shell';
 import St from 'gi://St';
 import UPower from 'gi://UPowerGlib';
 
@@ -24,8 +26,8 @@ const PANEL_UUIDS = ['atolye-panel@atolye.org', 'dash-to-panel@jderose9.github.c
 // 0.11.0'da kaldırılan bulanıklık bileşeni ve onun karartma payı
 const OLD_BLUR = 'atolye-blur@atolye.org';
 const OLD_BLUR_BRIGHTNESS = 0.6;
-const ROLES = ['logo', 'files'].map(name => `atolye-mac-${name}`);
-const [LOGO, FILES] = ROLES;
+const ROLES = ['logo', 'search', 'settings', 'files'].map(name => `atolye-mac-${name}`);
+const [LOGO, SEARCH, SETTINGS, FILES] = ROLES;
 const WIFI = 'atolye-mac-wifi';
 const POWER = 'atolye-mac-power';
 const SHUTDOWN = 'atolye-mac-shutdown';
@@ -35,17 +37,31 @@ const ORDER = {
     'wifi': WIFI,
     'battery': POWER,
     'control-center': 'quickSettings',
-    'shutdown': SHUTDOWN,
 };
 // group-order ayarındaki adlar; apps panelin kendi uygulama listesidir
-const GROUP = {'start': LOGO, 'files': FILES};
-const GROUP_NAMES = ['start', 'files', 'apps', 'extras'];
+const GROUP = {
+    'start': LOGO,
+    'search': SEARCH,
+    'settings': SETTINGS,
+    'shutdown': SHUTDOWN,
+    'files': FILES,
+};
+const GROUP_NAMES = ['start', 'search', 'settings', 'shutdown', 'files', 'apps', 'extras'];
+// row-position ayarıyla uygulamalardan ayrılabilenler
+const ROW = ['start', 'search', 'settings', 'shutdown'];
+const SEARCH_HEIGHT = 38;
 const STATUS_ROLES = [WIFI, POWER, SHUTDOWN];
 // Mikrofon, kamera, konum ve ekran paylaşımı kullanılırken çubukta görünmeye devam eder.
 const KEPT_INDICATORS = ['_remoteAccess', '_camera', '_volumeInput', '_location', '_unsafeMode'];
 
 // Üst paneldeki öğelerin Atölye'den açılıp kapatılan ayarları.
-const LEFT_KEYS = {[LOGO]: 'show-start', [FILES]: 'show-files', dateMenu: 'show-clock'};
+const LEFT_KEYS = {
+    [LOGO]: 'show-start',
+    [SEARCH]: 'show-search',
+    [SETTINGS]: 'show-settings',
+    [FILES]: 'show-files',
+    dateMenu: 'show-clock',
+};
 const STATUS_KEYS = {
     [WIFI]: 'show-wifi',
     [POWER]: 'show-battery',
@@ -64,9 +80,14 @@ function mergedPanel() {
     return global.dashToPanel?.panels?.find(panel => panel.isMerged) ?? null;
 }
 
-// Ayardaki sıra; adı geçmeyenler varsayılan sırayla sona kalır.
+// Ayardaki sıra; adı geçmeyenler varsayılan sırada kendinden önce gelenin yanına girer.
 function order(settings, key, names) {
-    return [...new Set([...settings.get_strv(key), ...names])].filter(name => names.includes(name));
+    const known = [...new Set(settings.get_strv(key))].filter(name => names.includes(name));
+    names.forEach((name, index) => {
+        if (!known.includes(name))
+            known.splice(index ? known.indexOf(names[index - 1]) + 1 : 0, 0, name);
+    });
+    return known;
 }
 
 // Düğmelerin kendi görünürlüğü donanıma bağlı olabilir; bu yüzden kapsayıcıları gizlenir.
@@ -118,23 +139,29 @@ class TopBar {
         this._addButton(LOGO, 0, 'left', 'Başlat', start, () => this._openStart());
         this._fillStart(start);
         user.connectObject('changed::photo-on-panel', () => this._fillStart(start),
-            'changed::panel-photo-size', () => this._fitPhoto(), start);
+            'changed::panel-photo-size', () => this._fitHeight(), start);
+        this._addSearch();
+        this._addButton(SETTINGS, 2, 'left', 'Ayarlar', new St.Icon({
+            icon_name: 'emblem-system-symbolic', style_class: 'system-status-icon',
+        }), () => this._openSettings());
         // Boy, yerleşim bitmeden değiştirilemez.
         panel.connectObject('notify::allocation', () => {
             this._fitId ||= GLib.idle_add(GLib.PRIORITY_DEFAULT, () => {
                 this._fitId = 0;
-                this._fitPhoto();
+                this._fitHeight();
                 return GLib.SOURCE_REMOVE;
             });
         }, this);
-        this._addMenu(FILES, 1, 'Files', menu => this._fillFiles(menu));
+        this._addMenu(FILES, 3, 'Files', menu => this._fillFiles(menu));
 
         this.arrange();
         // Kilit ekranından dönünce GNOME öğeleri kendi yerine koyar.
         Main.sessionMode.connectObject('updated', () => this.arrange(), this);
         settings.connectObject('changed', () => this._apply(),
             'changed::clock-in-status', () => this.arrange(),
-            'changed::group-order', () => this.arrangeGroup(), this);
+            'changed::group-order', () => this.arrangeGroup(),
+            'changed::row-position', () => this.arrangeGroup(),
+            'changed::search-width', () => this._fitHeight(), this);
         Main.overview.connectObject(
             'showing', () => this._applyStyle(),
             'hidden', () => this._applyStyle(), this);
@@ -159,15 +186,18 @@ class TopBar {
         start.child = this._photo?.actor ?? new St.Icon({
             icon_name: 'view-app-grid-symbolic', style_class: 'atolye-mac-logo',
         });
-        this._fitPhoto();
+        this._fitHeight();
     }
 
-    // Fotoğraf panelden taşmaz ve paneli kalınlaştırmaz.
-    _fitPhoto() {
+    // Fotoğraf ve arama kutusu panelden taşmaz ve paneli kalınlaştırmaz.
+    _fitHeight() {
         const scale = St.ThemeContext.get_for_stage(global.stage).scale_factor;
         // height, yerleşim beklerken tek panelin değil GNOME çubuğunun boyunu verir.
         const room = Math.floor(Main.panel.get_allocation_box().get_height() / scale) - 6;
         this._photo?.setSize(Math.max(16, Math.min(this._user.get_int('panel-photo-size'), room)));
+        const width = this._settings.get_int('search-width');
+        this._search?.set_style(`width: ${width}px; max-width: ${width}px; ` +
+            `height: ${Math.max(20, Math.min(SEARCH_HEIGHT, room - 2))}px;`);
     }
 
     // Çubukta üzerine gelince vurgu yoktur. Düğme yine de her geçişte stilini değiştirip
@@ -198,6 +228,41 @@ class TopBar {
     }
 
     // Menünün kendisi Atölye Başlat'ındır; o kapalıysa uygulama ızgarası açılır.
+    _openSettings() {
+        Main.overview.hide();
+        Shell.AppSystem.get_default().lookup_app('org.gnome.Settings.desktop')?.activate();
+    }
+
+    // Yazılanı ve sonuçları başlat menüsü yönetir; açılınca searchEntry'yi buradan bulur.
+    _addSearch() {
+        this._search = new St.Entry({
+            style_class: 'atolye-panel-search',
+            hint_text: 'Ara…',
+            can_focus: true,
+            y_align: Clutter.ActorAlign.CENTER,
+            primary_icon: new St.Icon({icon_name: 'edit-find-symbolic'}),
+        });
+        // Basış önce buradan geçer, sonra imleci tıklanan yere koyması için kutuya ulaşır.
+        this._search.connect('captured-event', (_actor, event) => {
+            if ([Clutter.EventType.BUTTON_PRESS, Clutter.EventType.TOUCH_BEGIN].includes(event.type()))
+                this._openSearch();
+            return Clutter.EVENT_PROPAGATE;
+        });
+        this._addButton(SEARCH, 1, 'left', 'Ara', this._search, () => this._openSearch());
+        const button = Main.panel.statusArea[SEARCH];
+        button.add_style_class_name('atolye-panel-search-box');
+        button.searchEntry = this._search;
+        this._search.connect('destroy', () => (this._search = null));
+        this._fitHeight();
+    }
+
+    _openSearch() {
+        if (running(START_UUIDS).some(start => start.openSearch?.()))
+            return;
+        Main.overview.show();
+        Main.overview.searchEntry.grab_key_focus();
+    }
+
     _openStart() {
         if (!running(START_UUIDS).some(start => start.toggleStartMenu?.()))
             Main.overview.showApps();
@@ -205,7 +270,10 @@ class TopBar {
 
     _addMenu(role, position, name, fill) {
         const button = new PanelMenu.Button(0, name);
-        button.add_child(new St.Label({text: name, y_align: Clutter.ActorAlign.CENTER}));
+        const label = new St.Label({text: name, y_align: Clutter.ActorAlign.CENTER});
+        // Yer daralınca arama kutusu küçülür, yazı kısalmaz.
+        label.clutter_text.ellipsize = Pango.EllipsizeMode.NONE;
+        button.add_child(label);
         const {menu} = button;
         // Menü düğmenin ortasından değil, sol kenarından başlar.
         menu.setSourceAlignment(0);
@@ -236,12 +304,15 @@ class TopBar {
         const names = order(this._settings, 'group-order', GROUP_NAMES);
         const apps = names.indexOf('apps');
         const extras = merged?.atolyeExtras;
+        const row = merged?.rowBox ? this._settings.get_string('row-position') : 'group';
         names.forEach((name, index) => {
             const actor = name === 'extras' ? !extras?.gone && extras?.actor
                 : Main.panel.statusArea[GROUP[name]]?.container;
             if (!actor)
                 return;
-            const box = merged && index > apps ? Main.panel._centerBox : Main.panel._leftBox;
+            let box = merged && index > apps ? Main.panel._centerBox : Main.panel._leftBox;
+            if (row !== 'group' && ROW.includes(name))
+                box = merged.rowBox;
             if (actor.get_parent() !== box) {
                 actor.get_parent()?.remove_child(actor);
                 box.add_child(actor);
@@ -250,6 +321,13 @@ class TopBar {
         });
         if (extras && !extras.gone)
             extras.setBefore(names.indexOf('extras') < apps);
+        if (!merged)
+            return;
+        merged.search = Main.panel.statusArea[SEARCH]?.container;
+        if (merged.rowPosition !== row) {
+            merged.rowPosition = row;
+            merged.updateElementPositions();
+        }
     }
 
     _apply() {
@@ -332,6 +410,12 @@ class TopBar {
         Main.panel._updatePanel();
         mergedPanel()?._moveClock('_centerBox', '_rightBox');
         this._syncStart(false);
+        const merged = mergedPanel();
+        if (merged) {
+            delete merged.search;
+            delete merged.rowPosition;
+            merged.updateElementPositions();
+        }
     }
 }
 
@@ -340,9 +424,10 @@ class TopBar {
 // Durum GNOME'un kendi göstergelerinden okunur; onlar yalnızca çubukta gizlenir.
 
 class StatusButtons {
-    constructor(path, settings) {
+    constructor(path, settings, onReady) {
         this._path = path;
         this._settings = settings;
+        this._onReady = onReady;
         this._injections = new InjectionManager();
         this._quick = Main.panel.statusArea.quickSettings;
         if (!this._quick || this._setup())
@@ -407,6 +492,7 @@ class StatusButtons {
         this._settings.connectObject('changed', () => this._apply(),
             'changed::clock-in-status', () => this.arrange(),
             'changed::status-order', () => this.arrange(), this);
+        this._onReady();
         return true;
     }
 
@@ -780,7 +866,8 @@ export default class AtolyeMacExtension extends GuardedExtension {
     _startComponent() {
         const settings = this.getSettings('org.gnome.shell.extensions.atolye-mac');
         this._topBar = new TopBar(settings, this.getSettings(USER_SCHEMA));
-        this._statusButtons = new StatusButtons(this.path, settings);
+        this._statusButtons = new StatusButtons(this.path, settings,
+            () => this._topBar.arrangeGroup());
         this._extras = [];
         this._panelWatchId = Main.extensionManager.connect('extension-state-changed',
             () => this._syncSoon());

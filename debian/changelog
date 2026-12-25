@@ -1,3 +1,12 @@
+atolye (0.14.0) unstable; urgency=medium
+
+  * The user photo, a search box, settings and power now sit on the panel.
+    Results of the search open in the start menu.
+  * The search box width, the order of the items and their place (with the
+    apps, far left or right) can be changed on the Panel page.
+
+ -- Atolye Developers <atolye@localhost>  Fri, 25 Dec 2026 17:10:00 +0000
+
 atolye (0.13.0) unstable; urgency=medium
 
   * The start button on the panel shows the user's photo. Choose the photo

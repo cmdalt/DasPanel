@@ -13,7 +13,8 @@ const CLOCK_CLASS = 'atolye-status-clock'; // sağdaki simgelerin arasına alın
 const EDGE_CLASS = 'atolye-status-edge'; // son simge ekranın kenarına yapışmasın
 // Durum simgesi olmayan düğmeler: saat, Etkinlikler, eski uygulama menüsü ve Mac
 // düzeninin soldaki düğmeleri.
-const SKIPPED = ['dateMenu', 'activities', 'appMenu', 'atolye-mac-logo', 'atolye-mac-files'];
+const SKIPPED = ['dateMenu', 'activities', 'appMenu',
+    ...['logo', 'search', 'settings', 'shutdown', 'files'].map(name => `atolye-mac-${name}`)];
 
 // Panel ayarları ve diğer eklentiler boşluğu öğenin kendi stiline yazabilir; o stil bütün stil
 // dosyalarını geçer. Aralık bizdeyken bu kurallar çıkarılır, renk ve yazı boyutu gibi
@@ -27,6 +28,7 @@ export default class AtolyeTopBar extends Extension {
         this._settings.connectObject('changed::icon-spacing', () => this._apply(), this);
         this._marked = new Set();
         this._boxes = new Set();
+        this._gone = new WeakSet(); // panel yeniden kurulurken listede kalan eski kutular
         this._watched = new Map(); // öğe: {original, cleaned, fixes}
         // Alttaki panel sonradan açılabilir ya da ekran değişince yeniden kurulabilir.
         Main.extensionManager.connectObject(
@@ -148,10 +150,13 @@ export default class AtolyeTopBar extends Extension {
             this._unmark(clock);
         for (const panel of this._panels()) {
             for (const box of [panel._leftBox, panel._centerBox, panel._rightBox]) {
-                if (!box || this._boxes.has(box))
+                if (!box || this._boxes.has(box) || this._gone.has(box))
                     continue;
                 box.connectObject('child-added', () => this._mark(),
-                    'destroy', () => this._boxes.delete(box), this);
+                    'destroy', () => {
+                        this._boxes.delete(box);
+                        this._gone.add(box);
+                    }, this);
                 this._boxes.add(box);
             }
             for (const [name, button] of Object.entries(panel.statusArea)) {

@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<schemalist>
+  <schema id="org.atolye.shell.user" path="/org/atolye/shell/user/">
+    <key name="photo" type="s">
+      <default>''</default>
+      <summary>Kullanıcı fotoğrafı; ~/.local/share/atolye/kullanici içindeki dosya adı</summary>
+      <description>Boşsa hesabın kendi fotoğrafı kullanılır.</description>
+    </key>
+    <key name="photo-on-panel" type="b">
+      <default>true</default>
+      <summary>Başlat düğmesinde dokuz nokta yerine kullanıcı fotoğrafı dursun</summary>
+    </key>
+    <key name="panel-photo-size" type="i">
+      <range min="16" max="96"/>
+      <default>36</default>
+      <summary>Paneldeki fotoğrafın boyutu; panele sığmazsa küçülür</summary>
+    </key>
+  </schema>
+</schemalist>

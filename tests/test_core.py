@@ -108,7 +108,10 @@ class Components(unittest.TestCase):
                          {"DEL-1": 52, "0": 52, "1": 52})
 
     def test_full_order(self):
-        self.assertEqual(components.full_order(["b", "x", "b"], ["a", "b", "c"]), ["b", "a", "c"])
+        self.assertEqual(components.full_order(["b", "x", "b"], ["a", "b", "c"]), ["a", "b", "c"])
+        self.assertEqual(components.full_order(
+            ["files", "start", "apps"], ["start", "search", "files", "apps"]),
+            ["files", "start", "search", "apps"])
 
     def test_app_gap(self):
         self.assertEqual(components.app_gap(8, 4), 32)

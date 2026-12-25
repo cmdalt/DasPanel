@@ -14,7 +14,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from atolye.components import COMPONENTS, OWN, PANEL, TOPBAR, USER_SCHEMA, WITH_USER  # noqa: E402
+from atolye.components import COMPONENTS, OWN, PANEL, TOPBAR  # noqa: E402
 
 def replace(path, old, new):
     """Metni tam bir kez değiştirir. Özgün kod değiştiyse derleme durur."""
@@ -117,7 +117,7 @@ def merge_top_bar(target):
             "  return !isMerged(settings) && settings.get_boolean('stockgs-keep-top-panel')\n"
             "}\n\n"
             "// Uygulama ızgarası ve masaüstü düğmelerinin görünürlüğü kullanıcının ayarıdır.\n"
-            "export function getMergedPositions(settings, monitorIndex, appsButton) {\n"
+            "export function getMergedPositions(settings, monitorIndex, appsButton, row) {\n"
             "  const saved = getPanelElementPositions(settings, monitorIndex)\n"
             "  const shown = (element) =>\n"
             "    saved.find((pos) => pos.element == element)?.visible ?? true\n"
@@ -127,13 +127,17 @@ def merge_top_bar(target):
             "    right: Pos.STACKED_BR,\n"
             "  }[settings.get_string('atolye-group-position')]\n\n"
             "  return [\n"
+            "    [Pos.ROW_BOX, row == 'left', Pos.STACKED_TL],\n"
             "    [Pos.LEFT_BOX, true, group],\n"
             "    [Pos.SHOW_APPS_BTN, appsButton && shown(Pos.SHOW_APPS_BTN), group],\n"
             "    [Pos.TASKBAR, true, group],\n"
             "    [Pos.CENTER_BOX, true, group],\n"
+            "    [Pos.ROW_BOX, row == 'right', Pos.STACKED_BR],\n"
             "    [Pos.RIGHT_BOX, true, Pos.STACKED_BR],\n"
             "    [Pos.DESKTOP_BTN, shown(Pos.DESKTOP_BTN), Pos.STACKED_BR],\n"
-            "  ].map(([element, visible, position]) => ({ element, visible, position }))\n"
+            "  ]\n"
+            "    .filter(([element, visible]) => visible || element != Pos.ROW_BOX)\n"
+            "    .map(([element, visible, position]) => ({ element, visible, position }))\n"
             "}\n\n"
             "export function getPanelElementPositions(settings, monitorIndex) {")
     for path in (panel, manager):
@@ -148,10 +152,20 @@ def merge_top_bar(target):
             "      this._sessionStyle = null\n")
     # Saat ve sistem menüsü çubuktaki kutularında kalır; böylece sıraları ve araları korunur.
     replace(panel, "        ;['activities', systemMenuInfo.name, 'dateMenu'].forEach((b) => {",
-            "        if (this.isMerged) this._moveClock('_centerBox', '_rightBox')\n"
+            "        if (this.isMerged) {\n"
+            "          this._moveClock('_centerBox', '_rightBox')\n"
+            "          this.rowBox = new St.BoxLayout({ name: 'panelRow' })\n"
+            "          this.panel.add_child(this.rowBox)\n"
+            "        }\n"
             "        else ['activities', systemMenuInfo.name, 'dateMenu'].forEach((b) => {")
     replace(panel, "        if (!Main.sessionMode.isLocked) {\n",
             "        if (this.isMerged) {\n"
+            "          this.rowBox.get_children().forEach((child) => {\n"
+            "            this.rowBox.remove_child(child)\n"
+            "            Main.panel._leftBox.add_child(child)\n"
+            "          })\n"
+            "          this.rowBox.destroy()\n"
+            "          this.rowBox = null\n"
             "          if (!Main.sessionMode.isLocked)\n"
             "            this._moveClock('_rightBox', '_centerBox')\n"
             "        } else if (!Main.sessionMode.isLocked) {\n")
@@ -165,15 +179,46 @@ def merge_top_bar(target):
             "    }\n\n"
             "    getElementPositions() {\n"
             "      let index = this.monitor.index\n\n"
-            "      // startShown: Mac düzeninin başlat düğmesi solda görünüyor\n"
+            "      // startShown: Mac düzeninin başlat düğmesi solda görünüyor. rowPosition: kullanıcı,\n"
+            "      // arama, ayarlar ve kapatma uygulamalardan ayrı, solda ya da sağda duruyor.\n"
             "      return this.isMerged\n"
-            "        ? PanelSettings.getMergedPositions(SETTINGS, index, !this.startShown)\n"
+            "        ? PanelSettings.getMergedPositions(\n"
+            "            SETTINGS,\n"
+            "            index,\n"
+            "            !this.startShown,\n"
+            "            this.rowPosition,\n"
+            "          )\n"
             "        : PanelSettings.getPanelElementPositions(SETTINGS, index)\n"
             "    }\n\n"
             "    handleDragOver(source) {")
     replace(panel, "      let panelPositions = PanelSettings.getPanelElementPositions(\n"
             "        SETTINGS,\n        this.monitor.index,\n      )\n",
             "      let panelPositions = this.getElementPositions()\n")
+    replace(target / "panelPositions.js", "export const LEFT_BOX = 'leftBox'\n",
+            "export const LEFT_BOX = 'leftBox'\nexport const ROW_BOX = 'atolyeRowBox'\n")
+    replace(panel, "      setMap(Pos.LEFT_BOX, this._leftBox)\n",
+            "      setMap(Pos.LEFT_BOX, this._leftBox)\n"
+            "      setMap(Pos.ROW_BOX, this.rowBox)\n")
+    # Yer kalmayınca önce arama kutusu daralır; o da yetmezse uygulamalar kayar.
+    replace(panel, "      if (this.geom.dynamic && this._elementGroups.length == 1) {",
+            "      if (this.isMerged && this.search?.mapped) {\n"
+            "        let group = this._elementGroups.find((g) =>\n"
+            "          g.elements.some((e) => e.actor.contains(this.search)),\n"
+            "        )\n"
+            "        let needed = this._elementGroups.reduce((sum, g) => sum + g.size, 0)\n"
+            "        let [minimum, natural] = this.search.get_preferred_width(-1)\n"
+            "        let excess = Math.min(\n"
+            "          needed - (varSize - this.geom.varPadding * 2),\n"
+            "          natural - minimum,\n"
+            "        )\n\n"
+            "        if (group && excess > 0) {\n"
+            "          group.elements.find((e) =>\n"
+            "            e.actor.contains(this.search),\n"
+            "          ).natSize -= excess\n"
+            "          assignGroupSize(group, true)\n"
+            "        }\n"
+            "      }\n\n"
+            "      if (this.geom.dynamic && this._elementGroups.length == 1) {")
     replace(target / "taskbar.js",
             "      let panelElementPositions = PanelSettings.getPanelElementPositions(\n"
             "        SETTINGS,\n        this._dtpPanel.monitor.index,\n      )\n",
@@ -251,9 +296,6 @@ def main():
         shutil.copytree(ROOT / "shell" / component.name, target)
         if component.original:
             shutil.copy(ROOT / "shell/guard.js", target)
-        if component in WITH_USER:
-            shutil.copy(ROOT / "shell/user/user.js", target)
-            shutil.copy(ROOT / f"shell/user/{USER_SCHEMA}.gschema.xml", target / "schemas")
         if component.schema:
             subprocess.run(("glib-compile-schemas", "--strict", target / "schemas"), check=True)
     add_gaps(output / TOPBAR.uuid / "stylesheet.css")

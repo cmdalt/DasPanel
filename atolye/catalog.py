@@ -236,34 +236,35 @@ COMPONENT_PAGES = (
             switch(PANEL, "multi-monitors", "Tüm ekranlarda göster"),
             switch(PANEL, "stockgs-keep-top-panel", "GNOME üst çubuğunu da göster", panels="split"),
         ), "Konum ve kalınlık tüm ekranlara uygulanır."),
-        Group("Başlat, Files ve uygulamalar", (
+        Group("Paneldeki yerler", (
             Item("choice", PANEL, "atolye-group-position", "Grubun yeri", choices=(
                 ("left", "Solda"), ("center", "Ortada"), ("right", "Sağda"),
             ), panels="merged"),
             Item("order", MAC_SCHEMA, "group-order", "Grubun sırası", "Soldan sağa", choices=(
-                ("start", "Kullanıcı (başlat düğmesi)"), ("files", "Files menüsü"), ("apps", "Uygulamalar"),
+                ("start", "Kullanıcı (başlat düğmesi)"), ("search", "Arama kutusu"),
+                ("settings", "Ayarlar düğmesi"), ("shutdown", "Kapatma düğmesi"),
+                ("files", "Files menüsü"), ("apps", "Uygulamalar"),
                 ("extras", "İndirilenler ve çöp kutusu"),
             ), panels="merged"),
         ), "Tek panelde bunlar yan yana, tek grup olarak durur. Sıra, Mac düzeni açıkken geçerlidir."),
-        Group("Kullanıcı", (
+        Group("Kullanıcı ve arama", (
             Item("photo", USER, "photo", "Fotoğraf"),
             switch(USER, "photo-on-panel", "Panelde fotoğrafı göster",
                    "Tıklayınca başlat menüsü açılır. Kapalıyken yerinde dokuz nokta durur"),
-            Item("spin", USER, "panel-photo-size", "Paneldeki boyutu (piksel)",
+            Item("spin", USER, "panel-photo-size", "Fotoğrafın boyutu (piksel)",
                  "Panele sığmazsa küçülür", range=(16, 96, 2, 0)),
-            switch(USER, "show-user", "Menüde fotoğraf"),
-            switch(USER, "show-name", "Menüde ad", "Fotoğrafın yanında durur"),
-            switch(USER, "show-search", "Menüde arama",
-                   "Kapalıyken de yazmaya başlayınca görünür"),
-            switch(USER, "show-settings", "Menüde ayarlar düğmesi"),
-            switch(USER, "show-power", "Menüde kapatma düğmesi",
-                   "Kilitle, uyku, oturumu kapat, yeniden başlat ve kapat"),
-            switch(USER, "show-lock", "Menüde ayrı kilitleme düğmesi"),
-            Item("order", USER, "menu-order", "Menüdeki sıra", "Soldan sağa", choices=(
-                ("user", "Kullanıcı"), ("search", "Arama"), ("settings", "Ayarlar"),
-                ("lock", "Kilitleme"), ("power", "Kapatma"),
-            )),
-        ), "Fotoğraf yalnızca panelde ve başlat menüsünde kullanılır, "
+            Item("spin", MAC_SCHEMA, "search-width", "Arama kutusunun genişliği (piksel)",
+                 "Panele sığmazsa daralır", range=(120, 600, 10, 0)),
+            Item("choice", MAC_SCHEMA, "row-position", "Yeri",
+                 "Kullanıcı, arama, ayarlar ve kapatma birlikte taşınır", choices=(
+                     ("group", "Uygulamalarla aynı grupta"), ("left", "Ayrı, en solda"),
+                     ("right", "Ayrı, sağdaki simgelerin yanında"),
+                 ), panels="merged"),
+            switch(MAC_SCHEMA, "show-start", "Kullanıcı (başlat düğmesi)"),
+            switch(MAC_SCHEMA, "show-search", "Arama kutusu"),
+            switch(MAC_SCHEMA, "show-settings", "Ayarlar düğmesi"),
+            switch(MAC_SCHEMA, "show-shutdown", "Kapatma düğmesi"),
+        ), "Mac düzeni açıkken panelde durur. Fotoğraf yalnızca panelde kullanılır, "
            "giriş ekranındaki hesap fotoğrafın değişmez."),
         Group("Düğmeler", (
             Item("spin", MAC_SCHEMA, "bar-height", "Üst panelin kalınlığı (piksel)",
@@ -272,23 +273,20 @@ COMPONENT_PAGES = (
                    panels="split"),
             Item("spin", MAC_SCHEMA, "bar-opacity", "Üst panelin opaklığı",
                  "0 tamamen saydam, 1 tamamen dolu", range=(0, 1, 0.05, 2), panels="split"),
-            switch(MAC_SCHEMA, "show-start", "Kullanıcı (başlat düğmesi)"),
             switch(MAC_SCHEMA, "show-files", "Files menüsü"),
             switch(MAC_SCHEMA, "show-clock", "Tarih ve saat"),
             switch(MAC_SCHEMA, "show-wifi", "Wi-Fi düğmesi"),
             switch(MAC_SCHEMA, "show-battery", "Pil düğmesi"),
             switch(MAC_SCHEMA, "show-control-center", "Denetim Merkezi"),
-            switch(MAC_SCHEMA, "show-shutdown", "Kapatma düğmesi"),
             switch(MAC_SCHEMA, "clock-in-status", "Saati simgelerin yanına al",
                    "Kapalıyken tarih ve saat üst panelin ortasında durur", panels="split"),
             Item("order", MAC_SCHEMA, "status-order", "Sağdaki simgelerin sırası",
                  "Soldan sağa", choices=(
                      ("clock", "Tarih ve saat"), ("wifi", "Wi-Fi"),
                      ("battery", "Pil"), ("control-center", "Denetim Merkezi"),
-                     ("shutdown", "Kapatma"),
                  )),
         ), switch=(MAC, "Mac düzenini kullan",
-                   "Başlat ve Files, sağda ayrı düğmeler, uygulamaların yanında "
+                   "Kullanıcı, arama ve Files, sağda ayrı düğmeler, uygulamaların yanında "
                    "İndirilenler ve çöp kutusu")),
         Group("Başlat menüsü", (
             switch(START_SCHEMA, "show-recent", "Son belgeleri göster",

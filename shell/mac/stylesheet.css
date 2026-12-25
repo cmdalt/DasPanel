@@ -8,7 +8,7 @@
 .atolye-mac-dock-extras { padding-right: 4px; }
 
 #panel.atolye-mac-bar { font-weight: 500; }
-#panel.atolye-mac-bar .panel-button { font-weight: 500; -natural-hpadding: 9px; -minimum-hpadding: 6px; border-radius: 6px; }
+#panel.atolye-mac-bar .panel-button { font-weight: 500; -natural-hpadding: 9px; -minimum-hpadding: 9px; border-radius: 6px; }
 #panel.atolye-mac-bar .panel-button.clock-display .clock { font-weight: 500; }
 #panel.atolye-mac-bar .atolye-mac-logo { icon-size: 17px; }
 
@@ -39,3 +39,12 @@
 /* Paneldeki kullanıcı fotoğrafı; boyutu koddan gelir. */
 .atolye-user-photo { border-radius: 999px; background-color: rgba(255,255,255,0.12); color: #ffffff; }
 .atolye-user-photo StIcon { padding: 4px; }
+
+/* Paneldeki arama kutusu; genişliği ve yüksekliği koddan gelir. Yer yoksa simgesi kalana
+   kadar daralır, yazarken yeniden açılır. */
+.atolye-panel-search { min-width: 42px; margin: 0; padding: 0 12px; border-radius: 8px; color: #ffffff; caret-color: #ffffff; background-color: rgba(255,255,255,0.14); border: 1px solid rgba(255,255,255,0.3); box-shadow: none; }
+.atolye-panel-search:hover { background-color: rgba(255,255,255,0.18); }
+.atolye-panel-search:focus { min-width: 160px; background-color: rgba(255,255,255,0.2); border-color: rgba(255,255,255,0.5); box-shadow: none; }
+.atolye-panel-search StLabel.hint-text { color: rgba(255,255,255,0.7); }
+.atolye-panel-search StIcon { icon-size: 16px; padding: 0 8px 0 0; color: rgba(255,255,255,0.85); }
+#panel .panel-button.atolye-panel-search-box { -natural-hpadding: 5px; -minimum-hpadding: 5px; }

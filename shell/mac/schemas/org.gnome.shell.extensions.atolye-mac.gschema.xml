@@ -22,12 +22,24 @@
     <key name="show-battery" type="b"><default>true</default><summary>Pil düğmesi</summary></key>
     <key name="show-control-center" type="b"><default>true</default><summary>Denetim Merkezi</summary></key>
     <key name="show-shutdown" type="b"><default>true</default><summary>Kapatma düğmesi</summary></key>
+    <key name="show-search" type="b"><default>true</default><summary>Arama kutusu</summary></key>
+    <key name="show-settings" type="b"><default>true</default><summary>Ayarlar düğmesi</summary></key>
+    <key name="search-width" type="i">
+      <range min="120" max="600"/>
+      <default>280</default>
+      <summary>Arama kutusunun genişliği; panele sığmazsa daralır</summary>
+    </key>
+    <key name="row-position" type="s">
+      <choices><choice value='group'/><choice value='left'/><choice value='right'/></choices>
+      <default>'group'</default>
+      <summary>Tek panelde kullanıcı, arama, ayarlar ve kapatmanın yeri</summary>
+    </key>
     <key name="status-order" type="as">
-      <default>['clock', 'wifi', 'battery', 'control-center', 'shutdown']</default>
+      <default>['clock', 'wifi', 'battery', 'control-center']</default>
       <summary>Sağdaki öğelerin soldan sağa sırası</summary>
     </key>
     <key name="group-order" type="as">
-      <default>['start', 'files', 'apps', 'extras']</default>
+      <default>['start', 'search', 'settings', 'shutdown', 'files', 'apps', 'extras']</default>
       <summary>Uygulama grubunun soldan sağa sırası; extras: İndirilenler ve çöp kutusu</summary>
     </key>
     <key name="clock-in-status" type="b">

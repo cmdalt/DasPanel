@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Kullanıcı fotoğrafı. Başlat menüsü ve Mac düzeni aynı dosyayı kendi kopyasından kullanır.
+// Paneldeki kullanıcı fotoğrafı.
 
 import AccountsService from 'gi://AccountsService';
 import GLib from 'gi://GLib';
@@ -9,7 +9,7 @@ import {Avatar} from 'resource:///org/gnome/shell/ui/userWidget.js';
 export const USER_SCHEMA = 'org.atolye.shell.user';
 
 // Atölye'de seçilen fotoğraf; seçilmediyse ya da dosyası yoksa hesabın fotoğrafı, o da
-// yoksa genel kullanıcı simgesi. İki eklentide yüklendiği için GObject sınıfı tanımlamaz.
+// yoksa genel kullanıcı simgesi.
 export class UserPhoto {
     constructor(settings, styleClass, size) {
         this._settings = settings;
@@ -19,16 +19,6 @@ export class UserPhoto {
         settings.connectObject('changed::photo', update, this.actor);
         this._user.connectObject('notify::is-loaded', update, 'changed', update, this.actor);
         update();
-    }
-
-    get name() {
-        return (this._user.is_loaded && this._user.get_real_name()) || GLib.get_user_name();
-    }
-
-    // Ad sonradan yüklenir ve değişebilir.
-    connectName(actor, callback) {
-        this._user.connectObject('notify::is-loaded', callback, 'changed', callback, actor);
-        callback();
     }
 
     setSize(size) {

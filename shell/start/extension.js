@@ -13,11 +13,9 @@ import * as AppFavorites from 'resource:///org/gnome/shell/ui/appFavorites.js';
 import * as BoxPointer from 'resource:///org/gnome/shell/ui/boxpointer.js';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import * as PopupMenu from 'resource:///org/gnome/shell/ui/popupMenu.js';
-import * as SystemActions from 'resource:///org/gnome/shell/misc/systemActions.js';
 import {ensureActorVisibleInScrollView} from 'resource:///org/gnome/shell/misc/animationUtils.js';
 
 import {GuardedExtension} from './guard.js';
-import {USER_SCHEMA, UserPhoto} from './user.js';
 
 const COLUMNS = 4;
 const MAX_RESULTS = 12;
@@ -27,12 +25,21 @@ const MAX_DOCUMENTS = 4;
 const ROW_HEIGHT = 104;
 const DOCUMENT_HEIGHT = 38;
 const DOCUMENTS_TITLE_HEIGHT = 44;
-// Menünün listeler dışında kalan bölümü: üst satır, başlık ve boşluklar
-const CHROME_HEIGHT = 160;
+// Menünün listeler dışında kalan bölümü: başlık ve boşluklar; arama panelde değilse o da
+const CHROME_HEIGHT = 104;
+const SEARCH_HEIGHT = 56;
 // Panelin kendi tutma bayrakları 1, 2 ve 4; bizimki onlarla çakışmasın.
 const HOLD_START_MENU = 8;
 // Atölye Mac Stili açıksa menü dock yerine üst çubuktaki bu düğmeden açılır.
 const TOP_BAR_ROLE = 'atolye-mac-logo';
+// Mac düzeninin paneldeki arama kutusu; searchEntry özelliği St.Entry'dir.
+const SEARCH_ROLE = 'atolye-mac-search';
+// Menünün oku arama kutusunun ortasını değil, başını gösterir (piksel).
+const SEARCH_ARROW = 24;
+const POINTER_EVENTS = [
+    'BUTTON_PRESS', 'BUTTON_RELEASE', 'MOTION', 'ENTER', 'SCROLL',
+    'TOUCH_BEGIN', 'TOUCH_UPDATE', 'TOUCH_END',
+].map(name => Clutter.EventType[name]);
 
 const vertical = params =>
     new St.BoxLayout({orientation: Clutter.Orientation.VERTICAL, x_expand: true, ...params});
@@ -108,10 +115,9 @@ class RecentDocuments {
 }
 
 class StartMenu {
-    constructor(panel, settings, user, recent) {
+    constructor(panel, settings, recent) {
         this._panel = panel;
         this._settings = settings;
-        this._user = user;
         this._recent = recent;
         this._appSystem = Shell.AppSystem.get_default();
         this._results = [];
@@ -127,8 +133,6 @@ class StartMenu {
         this.menu.actor.add_style_class_name('baslat-menu');
         this.menu.actor.hide();
         Main.uiGroup.add_child(this.menu.actor);
-        this._manager = new PopupMenu.PopupMenuManager(this.button);
-        this._manager.addMenu(this.menu);
         this._subManager = new PopupMenu.PopupMenuManager(this.button);
 
         this._build();
@@ -151,7 +155,7 @@ class StartMenu {
         return this._panel.monitor.index;
     }
 
-    toggle() {
+    toggle(fromSearch = false) {
         if (this.menu.isOpen) {
             this.menu.close(BoxPointer.PopupAnimation.FULL);
             return;
@@ -160,13 +164,16 @@ class StartMenu {
             Main.overview.hide();
         const area = Main.layoutManager.getWorkAreaForMonitor(this._panel.monitor.index);
         const scale = St.ThemeContext.get_for_stage(global.stage).scale_factor;
-        this._room = Math.floor(area.height / scale) - CHROME_HEIGHT;
-        SystemActions.getDefault().forceUpdate();
-        this._arrangeTopRow();
-        this._entry.set_text('');
+        const search = this._panelSearch();
+        this._field = search?.searchEntry ?? this._entry;
+        this._entry.visible = !search;
+        this._room = Math.floor(area.height / scale) - CHROME_HEIGHT - (search ? 0 : SEARCH_HEIGHT);
+        this._field.set_text('');
+        this._field.clutter_text.connectObject('text-changed', () => this._onSearchChanged(),
+            'activate', () => this._results[0]?.(), this);
         this._showPage('pinned');
         this._reloadDocuments();
-        const anchor = this._topBarButton();
+        const anchor = this._topBarButton(fromSearch);
         this._anchor = anchor;
         // Dock gizliyse menü konumunu hesaplamadan önce yerine gelmeli.
         if (!anchor || this._panel.isMerged)
@@ -176,7 +183,8 @@ class StartMenu {
         this.menu.open(BoxPointer.PopupAnimation.FULL);
         // Yatay dock içeriği kadar uzunsa menü düğmeye değil, dock'un ortasına hizalanır.
         if (anchor) {
-            this.menu.setSourceAlignment(0.5);
+            this.menu.setSourceAlignment(anchor === search
+                ? Math.min(0.5, SEARCH_ARROW * scale / anchor.width) : 0.5);
             this.menu._boxPointer.setPosition(anchor, 0);
             anchor.add_style_pseudo_class('active');
         } else if (this._panel.geom.dynamic && !this._panel.geom.vertical) {
@@ -187,22 +195,90 @@ class StartMenu {
             this.menu.setSourceAlignment(this.button.mapped ? 0.5 : 0);
             this.menu._boxPointer.setPosition(this.button.mapped ? this.button : this._panel, 0);
         }
-        (this._entry.visible ? this._entry : this.menu.actor).grab_key_focus();
+        this._field.grab_key_focus();
     }
 
-    _topBarButton() {
-        const button = Main.panel.statusArea[TOP_BAR_ROLE];
+    // Aramaya basılınca; menü zaten açıksa yazmaya devam edilir.
+    openSearch() {
+        if (!this.menu.isOpen)
+            this.toggle(true);
+    }
+
+    _panelButton(role) {
+        const button = Main.panel.statusArea[role];
         return button?.mapped && this.monitorIndex === Main.layoutManager.primaryIndex
             ? button : null;
     }
 
+    _panelSearch() {
+        const button = this._panelButton(SEARCH_ROLE);
+        return button?.searchEntry ? button : null;
+    }
+
+    // Menü başlat düğmesinden açılır. Düğme yoksa ya da aramaya basıldı ve düğme onun
+    // yanında değilse aramadan.
+    _topBarButton(fromSearch) {
+        const start = this._panelButton(TOP_BAR_ROLE);
+        const search = this._panelSearch();
+        const near = start && search && [start, search].map(button => button.container)
+            .some((actor, index, both) => actor.get_next_sibling() === both[1 - index]);
+        return fromSearch && !near ? search : start ?? search;
+    }
+
+    // Arama paneldeyken menüyle birlikte o da olay almalı; bu yüzden bütün sahne tutulur ve
+    // dışarıya giden fare olayları burada kesilir.
+    _grabInput() {
+        this._grabbed = this._field === this._entry ? this.menu.actor : global.stage;
+        this._grabbed.connectObject('captured-event', (_actor, event) => this._onCaptured(event), this);
+        this._grab = Main.pushModal(this._grabbed, {actionMode: Shell.ActionMode.POPUP});
+    }
+
+    _releaseInput() {
+        if (!this._grab)
+            return;
+        this._grabbed.disconnectObject(this);
+        this._field.clutter_text.disconnectObject(this);
+        Main.popModal(this._grab);
+        this._grab = null;
+        this._field.set_text('');
+        // Aramaya basılarak açıldıysa odak kutuya geri döner; menü kapalıyken orada kalmasın.
+        if (this._field.contains(global.stage.get_key_focus()))
+            global.stage.set_key_focus(null);
+    }
+
+    _onCaptured(event) {
+        const type = event.type();
+        if (type === Clutter.EventType.KEY_PRESS) {
+            const symbol = event.get_key_symbol();
+            const focus = global.stage.get_key_focus();
+            if (symbol === Clutter.KEY_Escape) {
+                this.menu.close(BoxPointer.PopupAnimation.FULL);
+                return Clutter.EVENT_STOP;
+            }
+            if ([Clutter.KEY_Down, Clutter.KEY_Tab].includes(symbol) && this._field.contains(focus)) {
+                this.menu.actor.navigate_focus(null, St.DirectionType.TAB_FORWARD, false);
+                return Clutter.EVENT_STOP;
+            }
+            return Clutter.EVENT_PROPAGATE;
+        }
+        const target = global.stage.get_event_actor(event);
+        if (!POINTER_EVENTS.includes(type) || this.menu.actor.contains(target) ||
+            this._field.contains(target))
+            return Clutter.EVENT_PROPAGATE;
+        if (type === Clutter.EventType.BUTTON_PRESS || type === Clutter.EventType.TOUCH_BEGIN)
+            this.menu.close(BoxPointer.PopupAnimation.FULL);
+        return Clutter.EVENT_STOP;
+    }
+
     _onOpenChanged(open) {
         if (open) {
+            this._grabInput();
             if (this._anchor && !this._panel.isMerged)
                 return;
             this._panel.intellihide?.revealAndHold(HOLD_START_MENU);
             this._panel.showAppsIconWrapper.realShowAppsIcon.hideLabel?.();
         } else {
+            this._releaseInput();
             this._anchor?.remove_style_pseudo_class('active');
             this._anchor = null;
             this._subMenu?.close();
@@ -221,9 +297,8 @@ class StartMenu {
             x_expand: true,
             primary_icon: new St.Icon({icon_name: 'edit-find-symbolic', icon_size: 16}),
         });
-        this._entry.clutter_text.connect('text-changed', () => this._onSearchChanged());
-        this._entry.clutter_text.connect('activate', () => this._results[0]?.());
-        root.add_child(this._buildTopRow());
+        this._field = this._entry;
+        root.add_child(this._entry);
 
         const header = new St.BoxLayout({style_class: 'baslat-header'});
         this._title = new St.Label({
@@ -250,91 +325,19 @@ class StartMenu {
         this._documents = vertical({style_class: 'baslat-documents'});
         root.add_child(this._documents);
 
-        // Bir kutucuk odaktayken yazmaya başlanırsa harf aramaya gider. Arama kapatılmış
-        // olsa da o an görünür.
+        // Bir kutucuk odaktayken yazmaya başlanırsa harf aramaya gider.
         this.menu.actor.connect('key-press-event', (_actor, event) => {
             const char = event.get_key_unicode();
             const modifiers = event.get_state() &
                 (Clutter.ModifierType.CONTROL_MASK | Clutter.ModifierType.MOD1_MASK);
             if (modifiers || !char || !/[\p{L}\p{N}]/u.test(char) ||
-                this._entry.contains(global.stage.get_key_focus()))
+                this._field.contains(global.stage.get_key_focus()))
                 return Clutter.EVENT_PROPAGATE;
-            this._entry.show();
-            this._space.hide();
-            this._entry.grab_key_focus();
-            this._entry.clutter_text.set_text(this._entry.get_text() + char);
-            this._entry.clutter_text.set_cursor_position(-1);
+            this._field.grab_key_focus();
+            this._field.clutter_text.set_text(this._field.get_text() + char);
+            this._field.clutter_text.set_cursor_position(-1);
             return Clutter.EVENT_STOP;
         });
-    }
-
-    // Kullanıcı, arama, ayarlar, kilit ve kapatma. Sırası ve hangilerinin duracağı ayarlanır.
-    _buildTopRow() {
-        this._top = new St.BoxLayout({style_class: 'baslat-top'});
-
-        const photo = new UserPhoto(this._user, 'baslat-avatar', 36);
-        const name = new St.Label({y_align: Clutter.ActorAlign.CENTER, style_class: 'baslat-user-name'});
-        name.clutter_text.ellipsize = Pango.EllipsizeMode.END;
-        this._user.bind('show-name', name, 'visible', Gio.SettingsBindFlags.GET);
-        const userBox = new St.BoxLayout({style_class: 'baslat-user-box'});
-        userBox.add_child(photo.actor);
-        userBox.add_child(name);
-        const user = new St.Button({
-            style_class: 'baslat-user', can_focus: true, child: userBox,
-            y_align: Clutter.ActorAlign.CENTER,
-        });
-        photo.connectName(name, () => {
-            name.text = photo.name;
-            user.accessible_name = photo.name;
-        });
-        user.connect('clicked', () => this._launchId('gnome-users-panel.desktop'));
-
-        const button = (icon, label, callback) => {
-            const actor = new St.Button({
-                style_class: 'baslat-icon-button',
-                can_focus: true,
-                accessible_name: label,
-                y_align: Clutter.ActorAlign.CENTER,
-                child: new St.Icon({icon_name: icon}),
-            });
-            actor.connect('clicked', () => callback(actor));
-            return actor;
-        };
-        this._topItems = {
-            user,
-            search: this._entry,
-            settings: button('emblem-system-symbolic', 'Ayarlar',
-                () => this._launchId('org.gnome.Settings.desktop')),
-            lock: button('system-lock-screen-symbolic', 'Kilitle', () => this._lockScreen()),
-            power: button('system-shutdown-symbolic', 'Kapat ya da yeniden başlat',
-                actor => this._openPowerMenu(actor)),
-        };
-        Object.values(this._topItems).forEach(actor => this._top.add_child(actor));
-        // Arama kapalıyken diğerleri onun iki yanında durmaya devam eder.
-        this._space = new St.Widget({x_expand: true});
-        this._top.add_child(this._space);
-        this._user.connectObject('changed', () => this._arrangeTopRow(), this._top);
-        this._arrangeTopRow();
-        return this._top;
-    }
-
-    _arrangeTopRow() {
-        const names = Object.keys(this._topItems);
-        const saved = this._user.get_strv('menu-order').filter(name => names.includes(name));
-        for (const name of new Set([...saved, ...names])) {
-            const actor = this._topItems[name];
-            actor.visible = this._user.get_boolean(`show-${name}`) &&
-                (name !== 'lock' || SystemActions.getDefault().can_lock_screen);
-            this._top.set_child_above_sibling(actor, null);
-            if (actor === this._entry)
-                this._top.set_child_above_sibling(this._space, null);
-        }
-        this._space.visible = !this._entry.visible;
-    }
-
-    _lockScreen() {
-        this.menu.close(BoxPointer.PopupAnimation.NONE);
-        SystemActions.getDefault().activateLockScreen();
     }
 
     _clear() {
@@ -454,7 +457,7 @@ class StartMenu {
     }
 
     _onSearchChanged() {
-        const query = this._entry.get_text().trim();
+        const query = this._field.get_text().trim();
         if (!query) {
             this._showPage('pinned');
             return;
@@ -607,7 +610,7 @@ class StartMenu {
             menu.addAction(isPinned ? 'Başlat’tan kaldır' : 'Başlat’a sabitle', () => {
                 this._settings.set_strv('pinned-apps', isPinned
                     ? pinned.filter(id => id !== app.id) : [...pinned, app.id]);
-                if (this._page === 'pinned' && !this._entry.get_text())
+                if (this._page === 'pinned' && !this._field.get_text())
                     this._refreshSoon();
             });
 
@@ -627,28 +630,8 @@ class StartMenu {
         this._refreshId ||= GLib.idle_add(GLib.PRIORITY_DEFAULT_IDLE, () => {
             this._refreshId = 0;
             this._showPage('pinned');
-            this._entry.grab_key_focus();
+            this._field.grab_key_focus();
             return GLib.SOURCE_REMOVE;
-        });
-    }
-
-    _openPowerMenu(source) {
-        const actions = SystemActions.getDefault();
-        actions.forceUpdate();
-        this._openSubMenu(source, St.Side.TOP, menu => {
-            const add = (label, allowed, activate) => {
-                if (!allowed)
-                    return;
-                menu.addAction(label, () => {
-                    this.menu.close(BoxPointer.PopupAnimation.NONE);
-                    activate();
-                });
-            };
-            add('Kilitle', actions.can_lock_screen, () => actions.activateLockScreen());
-            add('Uyku', actions.can_suspend, () => actions.activateSuspend());
-            add('Oturumu kapat', actions.can_logout, () => actions.activateLogout());
-            add('Yeniden başlat', actions.can_restart, () => actions.activateRestart());
-            add('Kapat', actions.can_power_off, () => actions.activatePowerOff());
         });
     }
 
@@ -673,7 +656,6 @@ class StartMenu {
 export default class AtolyeBaslatExtension extends GuardedExtension {
     _startComponent() {
         this._settings = this.getSettings();
-        this._user = this.getSettings(USER_SCHEMA);
         this._a11ySettings = new Gio.Settings({schema_id: 'org.gnome.desktop.a11y.keyboard'});
         this._menus = [];
         this._recent = new RecentDocuments();
@@ -694,7 +676,6 @@ export default class AtolyeBaslatExtension extends GuardedExtension {
         this._recent.destroy();
         this._recent = null;
         this._settings = null;
-        this._user = null;
         this._a11ySettings = null;
     }
 
@@ -724,6 +705,15 @@ export default class AtolyeBaslatExtension extends GuardedExtension {
         const menu = this._menus.find(m => m.menu.isOpen) ??
             this._menus.find(m => m.monitorIndex === index) ?? this._menus[0];
         menu?.toggle();
+        return !!menu;
+    }
+
+    // Paneldeki arama kutusuna basılınca.
+    openSearch() {
+        const menu = this._running && this._menus.find(m =>
+            !m.destroyed && m.monitorIndex === Main.layoutManager.primaryIndex);
+        if (menu)
+            menu.openSearch();
         return !!menu;
     }
 
@@ -769,7 +759,7 @@ export default class AtolyeBaslatExtension extends GuardedExtension {
         this._destroyMenus();
         this._menus = (this._source.panels ?? [])
             .filter(panel => panel.showAppsIconWrapper)
-            .map(panel => new StartMenu(panel, this._settings, this._user, this._recent));
+            .map(panel => new StartMenu(panel, this._settings, this._recent));
     }
 
     _detach() {

@@ -31,8 +31,7 @@ START = Component("start", "atolye-start@atolye.org", "Atölye Başlat Menüsü"
 
 COMPONENTS = (PANEL,)  # kendi sayfası ve ayarları olanlar
 OWN = (GESTURES, TOPBAR, MAC, START)  # kaynağı shell/ altında olanlar
-USER_SCHEMA = "org.atolye.shell.user"  # kullanıcı fotoğrafı ve başlat menüsünün üst satırı
-WITH_USER = (MAC, START)  # shell/user ikisine de kopyalanır
+USER_SCHEMA = "org.atolye.shell.user"  # paneldeki kullanıcı fotoğrafı, Mac düzeniyle gelir
 UUIDS = frozenset(c.uuid for c in (*COMPONENTS, *OWN))
 
 
@@ -47,7 +46,7 @@ def directory():
 def schema_dir(schema_id):
     """Şema bir bileşene aitse derlenmiş şemaların dizini, değilse None."""
     if schema_id == USER_SCHEMA:
-        schema_id = START.schema
+        schema_id = MAC.schema
     for component in (*COMPONENTS, *OWN):
         if component.schema and (schema_id == component.schema or schema_id.startswith(component.schema + ".")):
             path = directory() / component.uuid / "schemas"
@@ -83,9 +82,16 @@ APP_GAP = 8
 
 
 def full_order(saved, names):
-    """Kayıtlı sıra; bilinmeyen ve yinelenen adlar atılır, eksikler sona eklenir."""
+    """Kayıtlı sıra; bilinmeyen ve yinelenen adlar atılır.
+
+    Eksikler, varsayılan sırada kendinden önce gelenin yanına girer. shell/mac'teki order()
+    aynı kuralı kullanır.
+    """
     known = [name for name in dict.fromkeys(saved) if name in names]
-    return known + [name for name in names if name not in known]
+    for index, name in enumerate(names):
+        if name not in known:
+            known.insert(known.index(names[index - 1]) + 1 if index else 0, name)
+    return known
 
 
 def app_gap(margin, padding):
