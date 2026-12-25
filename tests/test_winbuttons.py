@@ -81,6 +81,13 @@ class WindowButtons(unittest.TestCase):
         winbuttons.restore(self.gsettings)
         self.assertEqual(self.overrides.read_text(), before)
 
+    def test_icons_visible_by_default(self):
+        self.assertEqual({design.icons for _, design in winbuttons.PRESETS}, {"always"})
+        for version in (3, 4):
+            self.assertNotIn("color: transparent", winbuttons.css(winbuttons.Design(), version))
+        winbuttons.write(winbuttons.Design(icons="hover"), winbuttons.STORE)
+        self.assertEqual(winbuttons.load().icons, "hover")  # kayıtlı seçim korunur
+
     def test_css_covers_every_design(self):
         for shape, _ in winbuttons.SHAPES:
             for icons, _ in winbuttons.ICONS:

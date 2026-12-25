@@ -49,7 +49,7 @@ class Design:
     close: tuple = (1.0, 0.373, 0.341)
     minimize: tuple = (1.0, 0.741, 0.231)
     maximize: tuple = (0.184, 0.788, 0.271)
-    icons: str = "hover"
+    icons: str = "always"
     border: bool = True
     inactive: bool = True  # arka plandaki pencerelerde gri
     left: bool = True
@@ -79,7 +79,7 @@ def load():
     if design.shape not in dict(SHAPES):
         design.shape = "circle"
     if design.icons not in dict(ICONS):
-        design.icons = "hover"
+        design.icons = "always"
     if design.electron not in dict(ELECTRON):
         design.electron = "cover"
     design.size = min(32, max(10, design.size))

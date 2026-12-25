@@ -1,3 +1,10 @@
+atolye (0.9.3) unstable; urgency=medium
+
+  * Window buttons: show the icons all the time by default, not only while the
+    pointer is over them. Saved designs keep their own choice.
+
+ -- Atolye Developers <atolye@localhost>  Fri, 25 Dec 2026 10:30:00 +0000
+
 atolye (0.9.2) unstable; urgency=medium
 
   * Top panel: choose the order of the icons on the right, and optionally put
