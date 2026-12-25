@@ -74,7 +74,7 @@ class ExtensionsPage(Adw.PreferencesPage):
         for group in self.groups:
             self.remove(group)
         self.groups = []
-        # Atölye'nin kendi bileşenleri Panel ve Bulanıklık sayfalarından yönetilir.
+        # Atölye'nin kendi bileşenleri kendi sayfalarından yönetilir.
         items = sorted((e for e in result[0].values() if e.get("uuid") not in components.UUIDS),
                        key=lambda e: str(e.get("name", "")).casefold())
         for title, user in (("Kullanıcı eklentileri", True), ("Sistem eklentileri", False)):

@@ -147,6 +147,13 @@ class ShellBuild(unittest.TestCase):
         self.assertEqual(data["uuid"], components.GESTURES.uuid)
         self.assertTrue((folder / "extension.js").is_file())
 
+    def test_topbar(self):
+        folder = self.root / components.TOPBAR.uuid
+        data = json.loads((folder / "metadata.json").read_text(encoding="utf-8"))
+        self.assertEqual((data["uuid"], data["settings-schema"]),
+                         (components.TOPBAR.uuid, components.TOPBAR.schema))
+        self.assertTrue(settings.has_key(components.TOPBAR.schema, "icon-spacing"))
+
     def test_every_component_setting_exists(self):
         for page in catalog.COMPONENT_PAGES:
             for group in page.groups:

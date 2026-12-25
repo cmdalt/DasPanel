@@ -12,6 +12,7 @@ Debian için GNOME özelleştirme ve geliştirme yardımcısı. Hedef sürüm De
 - Mac klavyesi: Cmd, Option ve Ctrl tuşlarının yerini değiştirme
 - Açılış: Plymouth animasyonu oluşturma, GRUB menüsünü gizleme
 - Panel ve Bulanıklık: Dash to Panel ve Blur my Shell'in Atölye'ye gömülü sürümleri
+- Üst çubuktaki durum simgelerinin eşit ve ayarlanabilir aralığı (`shell/topbar`)
 - Dokunmatik yüzey: üç parmakla sürükleme, basılı sol tuş gibi (`shell/gestures`)
 - Eklentiler: açma, kapatma, ayarlar, kaldırma
 - Bakım: güncelleme, gereksiz paketler, önbellek, günlükler, önerilen paketler

@@ -7,7 +7,7 @@ Sistemdeki GNOME sürümünde bulunmayan anahtarlar arayüzde gösterilmez.
 
 from dataclasses import dataclass
 
-from .components import BLUR as BLUR_COMPONENT, GESTURES, PANEL as PANEL_COMPONENT
+from .components import BLUR as BLUR_COMPONENT, GESTURES, PANEL as PANEL_COMPONENT, TOPBAR
 
 IFACE = "org.gnome.desktop.interface"
 WM = "org.gnome.desktop.wm.preferences"
@@ -20,6 +20,7 @@ SOUND = "org.gnome.desktop.sound"
 SHELL = "org.gnome.shell"
 PANEL = PANEL_COMPONENT.schema
 BLUR = BLUR_COMPONENT.schema
+TOPBAR_SCHEMA = TOPBAR.schema
 
 
 @dataclass(frozen=True)
@@ -123,6 +124,11 @@ PAGES = (
                    ("24h", "24 saat"), ("12h", "12 saat")),
             switch(IFACE, "show-battery-percentage", "Pil yüzdesi"),
         )),
+        Group("Durum simgeleri", (
+            Item("spin", TOPBAR_SCHEMA, "icon-spacing", "Simgelerin arası (piksel)",
+                 range=(0, 60, 1, 0)),
+        ), switch=(TOPBAR, "Simgelerin arasını ayarla",
+                   "Wi-Fi, ses, pil ve diğer simgeleri eşit aralıkla dizer")),
         Group("Davranış", (
             switch(IFACE, "enable-animations", "Animasyonlar"),
             switch(IFACE, "enable-hot-corners", "Etkin köşe",

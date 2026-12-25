@@ -23,9 +23,11 @@ PANEL = Component("panel", "atolye-panel@atolye.org", "Atölye Panel",
 BLUR = Component("blur", "atolye-blur@atolye.org", "Atölye Bulanıklık",
                  "blur-my-shell@aunetx", "Blur my Shell", "org.gnome.shell.extensions.blur-my-shell")
 GESTURES = Component("gestures", "atolye-gestures@atolye.org", "Atölye Hareketler")
+TOPBAR = Component("topbar", "atolye-topbar@atolye.org", "Atölye Üst Çubuk",
+                   schema="org.atolye.shell.topbar")
 
 COMPONENTS = (PANEL, BLUR)  # kendi sayfası ve ayarları olanlar
-UUIDS = frozenset(c.uuid for c in (*COMPONENTS, GESTURES))
+UUIDS = frozenset(c.uuid for c in (*COMPONENTS, GESTURES, TOPBAR))
 
 
 def directory():
@@ -38,7 +40,7 @@ def directory():
 
 def schema_dir(schema_id):
     """Şema bir bileşene aitse derlenmiş şemaların dizini, değilse None."""
-    for component in COMPONENTS:
+    for component in (*COMPONENTS, TOPBAR):
         if schema_id == component.schema or schema_id.startswith(component.schema + "."):
             path = directory() / component.uuid / "schemas"
             return path if (path / "gschemas.compiled").is_file() else None

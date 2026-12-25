@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<schemalist>
+  <schema id="org.atolye.shell.topbar" path="/org/atolye/shell/topbar/">
+    <key name="icon-spacing" type="i">
+      <range min="0" max="60"/>
+      <default>12</default>
+      <summary>Gap between the status icons, in pixels</summary>
+    </key>
+  </schema>
+</schemalist>

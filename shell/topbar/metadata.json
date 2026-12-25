@@ -1,0 +1,8 @@
+{
+  "uuid": "atolye-topbar@atolye.org",
+  "name": "Atölye Üst Çubuk",
+  "description": "Üst çubuktaki durum simgelerinin arasını istenen uzaklığa getirir.",
+  "shell-version": ["46", "47", "48"],
+  "settings-schema": "org.atolye.shell.topbar",
+  "version": 1
+}

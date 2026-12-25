@@ -1,5 +1,5 @@
 #!/usr/bin/python3
-"""Atölye kabuk bileşenlerini derler: third_party içindeki eklentiler ve shell/gestures.
+"""Atölye kabuk bileşenlerini derler: third_party içindeki eklentiler ve shell altındakiler.
 
 Kullanım: tools/build_shell.py HEDEF_DİZİN
 Gerekli araçlar: glib-compile-schemas, glib-compile-resources, msgfmt
@@ -14,7 +14,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from atolye.components import BLUR, GESTURES, PANEL  # noqa: E402
+from atolye.components import BLUR, GESTURES, PANEL, TOPBAR  # noqa: E402
 
 BLUR_STYLES = (
     "panel.css", "dash.css", "popup/base.css", "popup/light.css", "popup/dark.css",
@@ -152,12 +152,14 @@ def main():
     if len(sys.argv) != 2:
         raise SystemExit(__doc__)
     output = Path(sys.argv[1])
-    for component in (PANEL, BLUR, GESTURES):
+    for component in (PANEL, BLUR, GESTURES, TOPBAR):
         if (output / component.uuid).exists():
             shutil.rmtree(output / component.uuid)
     build_panel(output)
     build_blur(output)
     shutil.copytree(ROOT / "shell/gestures", output / GESTURES.uuid)
+    shutil.copytree(ROOT / "shell/topbar", output / TOPBAR.uuid)
+    subprocess.run(("glib-compile-schemas", "--strict", output / TOPBAR.uuid / "schemas"), check=True)
 
 
 if __name__ == "__main__":
