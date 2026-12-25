@@ -1,3 +1,10 @@
+atolye (0.10.2) unstable; urgency=medium
+
+  * Status icon spacing: also wins over paddings that the panel settings or
+    other extensions write directly on the icons.
+
+ -- Atolye Developers <atolye@localhost>  Fri, 25 Dec 2026 13:15:00 +0000
+
 atolye (0.10.1) unstable; urgency=medium
 
   * Single panel: start, Files and apps are one group. Its order and its place

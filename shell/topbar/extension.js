@@ -3,6 +3,8 @@
 // düğmenin içinde, diğer eklentilerin simgeleri ayrı düğmelerdedir; GNOME ikisine farklı
 // boşluk verir. Burada boşluğun tamamı simgelerin iki yanına yarım yarım konur.
 
+import St from 'gi://St';
+
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';
 
@@ -13,12 +15,19 @@ const EDGE_CLASS = 'atolye-status-edge'; // son simge ekranın kenarına yapış
 // düzeninin soldaki düğmeleri.
 const SKIPPED = ['dateMenu', 'activities', 'appMenu', 'atolye-mac-logo', 'atolye-mac-files'];
 
+// Panel ayarları ve diğer eklentiler boşluğu öğenin kendi stiline yazabilir; o stil bütün stil
+// dosyalarını geçer. Aralık bizdeyken bu kurallar çıkarılır, renk ve yazı boyutu gibi
+// diğerleri kalır.
+const SPACING = /^(-natural-hpadding|-minimum-hpadding|(padding|margin)(?!-top|-bottom)|spacing|min-width|width|border(-left|-right)?-width)\b/;
+const MOST_FIXES = 50; // stili durmadan geri yazan bir eklentiyle yarışılmaz
+
 export default class AtolyeTopBar extends Extension {
     enable() {
         this._settings = this.getSettings();
         this._settings.connectObject('changed::icon-spacing', () => this._apply(), this);
         this._marked = new Set();
         this._boxes = new Set();
+        this._watched = new Map(); // öğe: {original, cleaned, fixes}
         // Alttaki panel sonradan açılabilir ya da ekran değişince yeniden kurulabilir.
         Main.extensionManager.connectObject(
             'extension-state-changed', () => this._followPanels(),
@@ -27,6 +36,7 @@ export default class AtolyeTopBar extends Extension {
         this._edge = Main.panel._rightBox;
         this._edge.add_style_class_name(EDGE_CLASS);
         this._edge.add_style_class_name(this._gapClass);
+        this._watch(this._edge, false);
         this._followPanels();
     }
 
@@ -41,6 +51,9 @@ export default class AtolyeTopBar extends Extension {
         this._boxes = null;
         for (const button of [...this._marked])
             this._unmark(button);
+        for (const actor of [...this._watched.keys()])
+            this._release(actor);
+        this._watched = null;
         this._marked = null;
         this._edge.remove_style_class_name(EDGE_CLASS);
         this._edge.remove_style_class_name(this._gapClass);
@@ -69,9 +82,57 @@ export default class AtolyeTopBar extends Extension {
         actor.add_style_class_name(this._gapClass);
         actor.connectObject('destroy', () => this._marked.delete(actor), this);
         this._marked.add(actor);
+        this._watch(actor.container, false);
+        this._watch(actor);
+    }
+
+    _watch(actor, deep = true) {
+        if (!(actor instanceof St.Widget) || this._watched.has(actor))
+            return;
+        this._watched.set(actor, {fixes: 0});
+        actor.connectObject('notify::style', () => this._clean(actor),
+            'destroy', () => this._watched?.delete(actor), this);
+        if (deep) {
+            actor.connectObject('child-added', (_actor, child) => this._watch(child), this);
+            actor.get_children().forEach(child => this._watch(child));
+        }
+        this._clean(actor);
+    }
+
+    _clean(actor) {
+        const state = this._watched.get(actor);
+        const style = actor.get_style();
+        if (!state || !style || state.fixes >= MOST_FIXES)
+            return;
+        const rules = style.split(';').map(rule => rule.trim()).filter(Boolean);
+        const kept = rules.filter(rule => !SPACING.test(rule));
+        if (kept.length === rules.length)
+            return;
+        state.fixes++;
+        state.original = style;
+        state.cleaned = kept.join('; ') || null;
+        actor.set_style(state.cleaned);
+    }
+
+    // Boşluğu yazan, bu arada stili değiştirmediyse eski hali geri konur.
+    _release(actor) {
+        const {original, cleaned} = this._watched.get(actor);
+        this._watched.delete(actor);
+        actor.disconnectObject(this);
+        if (original !== undefined && actor.get_style() === cleaned)
+            actor.set_style(original);
+    }
+
+    _releaseAll(actor) {
+        if (this._watched.has(actor))
+            this._release(actor);
+        actor.get_children().forEach(child => this._releaseAll(child));
     }
 
     _unmark(actor) {
+        this._releaseAll(actor);
+        if (this._watched.has(actor.container))
+            this._release(actor.container);
         actor.disconnectObject(this);
         for (const name of [STATUS_CLASS, CLOCK_CLASS, this._gapClass])
             actor.remove_style_class_name(name);
