@@ -40,7 +40,7 @@ def guard(target, class_name):
             f"export default class {class_name} extends GuardedExtension {{")
 
 
-def finish(target, component, version, domain):
+def finish(target, component, version, domain, patch=None):
     """Metadata, ayar şemaları ve çeviriler."""
     source = ROOT / "third_party" / component.name
     path = target / "metadata.json"
@@ -53,6 +53,8 @@ def finish(target, component, version, domain):
     })
     path.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     shutil.copytree(source / "schemas", target / "schemas")
+    if patch:
+        patch(target)
     subprocess.run(("glib-compile-schemas", "--strict", target / "schemas"), check=True)
     for po in sorted((source / "po").glob("*.po")):
         folder = target / "locale" / po.stem / "LC_MESSAGES"
@@ -84,7 +86,115 @@ def build_panel(output):
     replace(script, "if (SETTINGS.get_boolean('prefs-opened'))",
             "if (SETTINGS?.get_boolean('prefs-opened'))")
     replace(target / "appIcons.js", "_('Dash to Panel Settings')", "'Panel ayarları'")
-    finish(target, PANEL, 74, "dash-to-panel")
+    merge_top_bar(target)
+    finish(target, PANEL, 74, "dash-to-panel", add_merged_key)
+
+
+def add_merged_key(target):
+    """Birleştirme kapatılınca üst çubuk geri gelsin diye onu korumak da varsayılan olur."""
+    replace(target / "schemas/org.gnome.shell.extensions.dash-to-panel.gschema.xml",
+            '    <key type="b" name="stockgs-keep-top-panel">\n      <default>false</default>\n',
+            '    <key type="b" name="atolye-merged">\n'
+            "      <default>true</default>\n"
+            "      <summary>Üst çubuk ile panel tek panel olsun</summary>\n"
+            "    </key>\n"
+            '    <key type="b" name="stockgs-keep-top-panel">\n      <default>true</default>\n')
+
+
+def merge_top_bar(target):
+    """Üst çubuğu panelin içine alan düzen: solda çubuğun solu, ortada uygulamalar, sağda sağı.
+
+    Kullanıcının uzunluk, öğe sırası ve “üst çubuğu koru” ayarlarına dokunulmaz; birleştirme
+    kapatılınca panel eski düzenine kendiliğinden döner.
+    """
+    settings, panel = target / "panelSettings.js", target / "panel.js"
+    manager = target / "panelManager.js"
+    replace(settings, "export function getPanelElementPositions(settings, monitorIndex) {",
+            "export function isMerged(settings) {\n"
+            "  return settings.get_boolean('atolye-merged')\n"
+            "}\n\n"
+            "export function keepTopPanel(settings) {\n"
+            "  return !isMerged(settings) && settings.get_boolean('stockgs-keep-top-panel')\n"
+            "}\n\n"
+            "// Uygulama ızgarası ve masaüstü düğmelerinin görünürlüğü kullanıcının ayarıdır.\n"
+            "export function getMergedPositions(settings, monitorIndex, appsButton) {\n"
+            "  const saved = getPanelElementPositions(settings, monitorIndex)\n"
+            "  const shown = (element) =>\n"
+            "    saved.find((pos) => pos.element == element)?.visible ?? true\n\n"
+            "  return [\n"
+            "    [Pos.LEFT_BOX, true, Pos.STACKED_TL],\n"
+            "    [\n      Pos.SHOW_APPS_BTN,\n"
+            "      appsButton && shown(Pos.SHOW_APPS_BTN),\n"
+            "      Pos.CENTERED_MONITOR,\n    ],\n"
+            "    [Pos.TASKBAR, true, Pos.CENTERED_MONITOR],\n"
+            "    [Pos.CENTER_BOX, true, Pos.CENTERED_MONITOR],\n"
+            "    [Pos.RIGHT_BOX, true, Pos.STACKED_BR],\n"
+            "    [Pos.DESKTOP_BTN, shown(Pos.DESKTOP_BTN), Pos.STACKED_BR],\n"
+            "  ].map(([element, visible, position]) => ({ element, visible, position }))\n"
+            "}\n\n"
+            "export function getPanelElementPositions(settings, monitorIndex) {")
+    for path in (panel, manager):
+        text = path.read_text(encoding="utf-8")
+        text, count = re.subn(r"SETTINGS\.get_boolean\('stockgs-keep-top-panel'\)",
+                              "PanelSettings.keepTopPanel(SETTINGS)", text)
+        if count != 2:
+            raise SystemExit(f"{path}: üst çubuk ayarı {count} kez bulundu")
+        path.write_text(text, encoding="utf-8")
+    replace(panel, "      this._sessionStyle = null\n",
+            "      this.isMerged = !isStandalone && PanelSettings.isMerged(SETTINGS)\n"
+            "      this._sessionStyle = null\n")
+    # Saat ve sistem menüsü çubuktaki kutularında kalır; böylece sıraları ve araları korunur.
+    replace(panel, "        ;['activities', systemMenuInfo.name, 'dateMenu'].forEach((b) => {",
+            "        if (this.isMerged) this._moveClock('_centerBox', '_rightBox')\n"
+            "        else ['activities', systemMenuInfo.name, 'dateMenu'].forEach((b) => {")
+    replace(panel, "        if (!Main.sessionMode.isLocked) {\n",
+            "        if (this.isMerged) {\n"
+            "          if (!Main.sessionMode.isLocked)\n"
+            "            this._moveClock('_rightBox', '_centerBox')\n"
+            "        } else if (!Main.sessionMode.isLocked) {\n")
+    replace(panel, "    handleDragOver(source) {",
+            "    // Ortada uygulamalar durduğu için saat sağdaki simgelerin başına geçer.\n"
+            "    _moveClock(from, to) {\n"
+            "      let clock = this.statusArea.dateMenu.container\n\n"
+            "      if (clock.get_parent() != Main.panel[from]) return\n\n"
+            "      Main.panel[from].remove_child(clock)\n"
+            "      Main.panel[to].insert_child_at_index(clock, 0)\n"
+            "    }\n\n"
+            "    getElementPositions() {\n"
+            "      let index = this.monitor.index\n\n"
+            "      // startShown: Mac düzeninin başlat düğmesi solda görünüyor\n"
+            "      return this.isMerged\n"
+            "        ? PanelSettings.getMergedPositions(SETTINGS, index, !this.startShown)\n"
+            "        : PanelSettings.getPanelElementPositions(SETTINGS, index)\n"
+            "    }\n\n"
+            "    handleDragOver(source) {")
+    replace(panel, "      let panelPositions = PanelSettings.getPanelElementPositions(\n"
+            "        SETTINGS,\n        this.monitor.index,\n      )\n",
+            "      let panelPositions = this.getElementPositions()\n")
+    replace(target / "taskbar.js",
+            "      let panelElementPositions = PanelSettings.getPanelElementPositions(\n"
+            "        SETTINGS,\n        this._dtpPanel.monitor.index,\n      )\n",
+            "      let panelElementPositions = this._dtpPanel.getElementPositions()\n")
+    replace(panel, "      let panelLength = PanelSettings.getPanelLength(\n"
+            "        SETTINGS,\n        this.monitor.index,\n      )\n",
+            "      let panelLength = this.isMerged\n        ? 100\n"
+            "        : PanelSettings.getPanelLength(SETTINGS, this.monitor.index)\n")
+    # Birleşik düzen yataydır; soldaki ya da sağdaki panel alta alınır.
+    replace(panel, "      if (position == Pos.TOP) {\n        return St.Side.TOP\n"
+            "      } else if (position == Pos.RIGHT) {",
+            "      if (position == Pos.TOP) {\n        return St.Side.TOP\n"
+            "      } else if (this.isMerged) {\n        return St.Side.BOTTOM\n"
+            "      } else if (position == Pos.RIGHT) {")
+    replace(manager, "          'changed::stockgs-keep-top-panel',\n",
+            "          'changed::stockgs-keep-top-panel',\n          'changed::atolye-merged',\n")
+    # Birleştirme oturum içinde de açılabilir; stil koruması o zaman da kurulup kalkmalı.
+    guard_style = ("    if (!keepGsTopPanel)\n      Object.defineProperty(Main.panel, 'style', {\n"
+                   "        configurable: true,\n        set() {},\n      })\n")
+    replace(manager, "    // keep GS overview.js from blowing away custom panel styles\n" + guard_style, "")
+    replace(manager, "    if (reset) return\n\n    this.notificationsMonitor = new",
+            "    // keep GS overview.js from blowing away custom panel styles\n"
+            "    delete Main.panel.style\n" + guard_style +
+            "\n    if (reset) return\n\n    this.notificationsMonitor = new")
 
 
 def build_blur(output):

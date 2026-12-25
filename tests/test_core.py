@@ -150,6 +150,11 @@ class ShellBuild(unittest.TestCase):
             self.assertIsNotNone(settings.get_settings(component.schema))
             self.assertTrue(list(folder.glob("locale/tr/LC_MESSAGES/*.mo")))
 
+    def test_single_panel_is_the_default(self):
+        panel = settings.get_settings(components.PANEL.schema)
+        self.assertTrue(panel.get_default_value("atolye-merged").unpack())
+        self.assertTrue(panel.get_default_value("stockgs-keep-top-panel").unpack())
+
     def test_gestures(self):
         folder = self.root / components.GESTURES.uuid
         data = json.loads((folder / "metadata.json").read_text(encoding="utf-8"))
@@ -172,8 +177,7 @@ class ShellBuild(unittest.TestCase):
             self.assertEqual((folder / "guard.js").is_file(), bool(component.original))
 
     def test_every_component_setting_exists(self):
-        topbar = [page for page in catalog.PAGES if page.name == "topbar"]
-        for page in (*catalog.COMPONENT_PAGES, *topbar):
+        for page in catalog.COMPONENT_PAGES:
             for group in page.groups:
                 for item in group.items:
                     self.assertTrue(settings.has_key(item.schema, item.key), item.id)

@@ -61,7 +61,7 @@ class Window(Adw.ApplicationWindow):
                           ButtonPage(self))
         for page, component in zip(catalog.COMPONENT_PAGES, components.COMPONENTS):
             widget = ComponentPage(self, component)
-            self._add_groups(widget, page)
+            widget.set_split_rows(self._add_groups(widget, page))
             self._add(page.name, page.title, page.icon, widget)
         self.extensions = pages.ExtensionsPage(self)
         self._add("extensions", "Eklentiler", "application-x-addon-symbolic", self.extensions)
@@ -125,29 +125,25 @@ class Window(Adw.ApplicationWindow):
         return widget
 
     def _add_groups(self, widget, page):
+        """Yalnızca üst ve alt panel ayrıyken geçerli olan satırları döndürür."""
+        split = []
         for group in page.groups:
             built = [(item, row) for item in group.items if (row := rows.build(item))]
             own = [row for item, row in built
                    if group.switch and item.schema == group.switch[0].schema]
+            split += [row for item, row in built if item.split]
             built = [row for _item, row in built]
             if group.switch:
                 # Bileşenin kendi ayarları, o ya da aynı işi yapan ayrı eklenti açıkken geçerli.
                 toggle = ComponentSwitch(self, *group.switch, lambda status, own=own: [
                     row.set_sensitive(status.on or status.separate) for row in own])
                 built = [toggle.row, toggle.old, *built]
-            if group.link:
-                built.append(self._link_row(*group.link))
             if built:
                 box = Adw.PreferencesGroup(title=group.title, description=group.description)
                 for row in built:
                     box.add(row)
                 widget.add(box)
-
-    def _link_row(self, name, title, subtitle):
-        row = Adw.ActionRow(title=title, subtitle=subtitle, activatable=True)
-        row.add_suffix(Gtk.Image(icon_name="go-next-symbolic"))
-        row.connect("activated", lambda *_: self.show_page(name))
-        return row
+        return split
 
     def toast(self, message):
         self.toasts.add_toast(Adw.Toast(title=message, use_markup=False))

@@ -57,6 +57,11 @@ function running(uuids) {
         .map(extension => extension.stateObj);
 }
 
+// Üst çubuk alttaki panelin içine alındıysa o panel.
+function mergedPanel() {
+    return global.dashToPanel?.panels?.find(panel => panel.isMerged) ?? null;
+}
+
 // Düğmelerin kendi görünürlüğü donanıma bağlı olabilir; bu yüzden kapsayıcıları gizlenir.
 function applyVisibility(settings, keys) {
     for (const [role, key] of Object.entries(keys)) {
@@ -97,6 +102,7 @@ function refillOnOpen(menu, fill) {
 class TopBar {
     constructor(settings) {
         this._settings = settings;
+        this._written = new Set();
         const panel = Main.panel;
         panel.add_style_class_name('atolye-mac-bar');
 
@@ -105,11 +111,11 @@ class TopBar {
         }), () => this._openStart());
         this._addMenu(FILES, 1, 'Files', menu => this._fillFiles(menu));
 
-        this._arrange();
+        this.arrange();
         // Kilit ekranından dönünce GNOME öğeleri kendi yerine koyar.
-        Main.sessionMode.connectObject('updated', () => this._arrange(), this);
+        Main.sessionMode.connectObject('updated', () => this.arrange(), this);
         settings.connectObject('changed', () => this._apply(),
-            'changed::clock-in-status', () => this._arrange(), this);
+            'changed::clock-in-status', () => this.arrange(), this);
         Main.overview.connectObject(
             'showing', () => this._applyStyle(),
             'hidden', () => this._applyStyle(), this);
@@ -119,7 +125,7 @@ class TopBar {
                 this._setStyle(this._style);
         }, this);
 
-        // Bulanıklığın köşe yuvarlaklığı dock ile ortak; üst çubukta köşe düz kalmalı.
+        // Bulanıklığın köşe yuvarlaklığı dock ile ortak; ekrana yapışık çubukta düz kalmalı.
         Main.layoutManager.panelBox.connectObject('child-added',
             () => this._straightenSoon(), this);
         this._straightenSoon();
@@ -158,11 +164,12 @@ class TopBar {
         Main.panel.addToStatusArea(role, button, position, 'left');
     }
 
-    _arrange() {
+    arrange() {
         const {activities, dateMenu} = Main.panel.statusArea;
         activities?.container.hide();
-        // Tarih, başka bir eklenti yerini değiştirmiş olsa da seçilen yerde durur.
-        const box = this._settings.get_boolean('clock-in-status')
+        // Tarih, başka bir eklenti yerini değiştirmiş olsa da seçilen yerde durur. Tek
+        // panelde ortada uygulamalar olduğu için her zaman simgelerin yanındadır.
+        const box = this._settings.get_boolean('clock-in-status') || mergedPanel()
             ? Main.panel._rightBox : Main.panel._centerBox;
         if (dateMenu && dateMenu.container.get_parent() !== box) {
             dateMenu.container.get_parent()?.remove_child(dateMenu.container);
@@ -175,12 +182,26 @@ class TopBar {
     _apply() {
         applyVisibility(this._settings, LEFT_KEYS);
         this._applyStyle();
+        this._syncStart(this._settings.get_boolean('show-start'));
+    }
+
+    // Tek panelde solda başlat düğmesi varken ortadaki eşi görünmez.
+    _syncStart(shown) {
+        const panel = mergedPanel();
+        if (!panel || !!panel.startShown === shown)
+            return;
+        panel.startShown = shown;
+        panel.updateElementPositions();
     }
 
     // Kalınlık değiştirilmediyse temanınki kalır. Etkinlikler görünümünde ve kilit
-    // ekranında arka planı GNOME belirler.
+    // ekranında arka planı GNOME belirler. Tek panelde ikisi de Atölye Panel'in ayarıdır.
     _applyStyle() {
         const rules = [];
+        if (mergedPanel()) {
+            this._setStyle('');
+            return;
+        }
         if (this._settings.get_user_value('bar-height'))
             rules.push(`height: ${this._settings.get_int('bar-height')}px`);
         if (this._settings.get_boolean('custom-opacity') &&
@@ -192,12 +213,15 @@ class TopBar {
     }
 
     // Bulanıklık bileşeni de aynı stile yazar; yalnızca buradan eklenen bölüm değişir.
+    // Panel ayrılırken eskiden sakladığı stili geri koyar; önceden yazılanlar da atılır.
     _setStyle(style) {
         const panel = Main.panel;
         const split = text => (text ?? '').split(';').map(rule => rule.trim()).filter(Boolean);
         const own = split(this._style);
-        const others = split(panel.get_style()).filter(rule => !own.includes(rule));
+        const others = split(panel.get_style())
+            .filter(rule => !own.includes(rule) && !this._written.has(rule));
         this._style = style;
+        own.forEach(rule => this._written.add(rule));
         const target = [...others, ...split(style)].join('; ') || null;
         if (panel.get_style() !== target)
             panel.set_style(target);
@@ -206,7 +230,8 @@ class TopBar {
     _straightenSoon() {
         this._straightenId ||= GLib.idle_add(GLib.PRIORITY_DEFAULT_IDLE, () => {
             this._straightenId = 0;
-            this._setBlurRadius(() => 0);
+            this._setBlurRadius(blur => mergedPanel()?.geom.dockMode
+                ? blur._atolyeMacRadius.call(blur) : 0);
             return GLib.SOURCE_REMOVE;
         });
     }
@@ -217,7 +242,7 @@ class TopBar {
                 if (blur.name !== 'bms-panel-blurred-widget' || !blur.getRadius)
                     continue;
                 blur._atolyeMacRadius ??= blur.getRadius;
-                blur.getRadius = getRadius ?? blur._atolyeMacRadius;
+                blur.getRadius = getRadius ? () => getRadius(blur) : blur._atolyeMacRadius;
                 blur.updateCorners?.();
             }
         }
@@ -247,6 +272,8 @@ class TopBar {
         ROLES.forEach(role => Main.panel.statusArea[role]?.destroy());
         Main.panel.remove_style_class_name('atolye-mac-bar');
         Main.panel._updatePanel();
+        mergedPanel()?._moveClock('_centerBox', '_rightBox');
+        this._syncStart(false);
     }
 }
 
@@ -483,6 +510,8 @@ class StatusButtons {
 
     // Ayarda adı geçmeyenler varsayılan sırayla sona kalır.
     arrange() {
+        if (!this._centerIcon)
+            return; // GNOME göstergeleri henüz kurmadı
         const box = Main.panel._rightBox;
         const names = new Set([...this._settings.get_strv('status-order'), ...Object.keys(ORDER)]);
         for (const name of names) {
@@ -686,7 +715,6 @@ class DockExtras {
     constructor(panel) {
         this._panel = panel;
         this._cancellable = new Gio.Cancellable();
-        panel.panel.add_style_class_name('atolye-mac-dock');
         this._icons = [];
 
         this.actor = new St.BoxLayout({style_class: 'atolye-mac-dock-extras'});
@@ -695,7 +723,8 @@ class DockExtras {
         if (downloads)
             this._add('folder-download', 'İndirilenler', downloads);
         this._trash = this._add('user-trash', 'Çöp kutusu', 'trash:///');
-        panel._rightBox.add_child(this.actor);
+        // Tek panelde sağ kutu üst çubuğunkidir; bunlar ortada, uygulamaların yanında durur.
+        (panel.isMerged ? panel._centerBox : panel._rightBox).add_child(this.actor);
         this.syncSize();
         this._followSpacing();
         // Panel simge boyutunu yerleşimden sonra hesaplar.
@@ -757,6 +786,12 @@ class DockExtras {
         const size = this._panel.taskbar?.iconSize;
         if (size && !this.gone)
             this._icons.forEach(icon => (icon.icon_size = size));
+        // Çerçeve çizgisi yalnızca ekranın kenarlarından ayrık duran panelde olur.
+        const {panel, isMerged, geom} = this._panel;
+        if (!this.gone && (!isMerged || geom.dockMode))
+            panel.add_style_class_name('atolye-mac-dock');
+        else if (!this.gone)
+            panel.remove_style_class_name('atolye-mac-dock');
     }
 
     _syncTrash(trash) {
@@ -840,8 +875,10 @@ export default class AtolyeMacExtension extends GuardedExtension {
             return;
         this._detach();
         this._source = source;
-        if (!source)
+        if (!source) {
+            this._arrange();
             return;
+        }
         this._panelsId = source.connect('panels-created', () => this._attach());
         this._attach();
     }
@@ -849,9 +886,16 @@ export default class AtolyeMacExtension extends GuardedExtension {
     _attach() {
         this._extras.forEach(extras => extras.destroy());
         this._extras = (this._source.panels ?? [])
-            // Atölye Panel üst çubuğun yerini aldıysa onu dock'a çevirme.
-            .filter(panel => panel.panel !== Main.panel && !panel.geom.vertical)
+            // Özgün Dash to Panel üst çubuğun yerini aldıysa onu dock'a çevirme.
+            .filter(panel => (panel.panel !== Main.panel || panel.isMerged) && !panel.geom.vertical)
             .map(panel => new DockExtras(panel));
+        this._arrange();
+    }
+
+    // Paneller birleşince ya da ayrılınca saatin yeri ve çubuğun stili değişir.
+    _arrange() {
+        this._topBar.arrange();
+        this._statusButtons.arrange();
     }
 
     _detach() {

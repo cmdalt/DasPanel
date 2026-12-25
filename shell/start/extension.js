@@ -87,9 +87,10 @@ class StartMenu {
         const anchor = this._topBarButton();
         this._anchor = anchor;
         // Dock gizliyse menü konumunu hesaplamadan önce yerine gelmeli.
-        if (!anchor)
+        if (!anchor || this._panel.isMerged)
             this._panel.intellihide?.revealAndHold(HOLD_START_MENU, true);
-        this.menu._boxPointer.updateArrowSide(anchor ? St.Side.TOP : this._panel.geom.position);
+        this.menu._boxPointer.updateArrowSide(anchor && !this._panel.isMerged
+            ? St.Side.TOP : this._panel.geom.position);
         this.menu.open(BoxPointer.PopupAnimation.FULL);
         // Yatay dock içeriği kadar uzunsa menü düğmeye değil, dock'un ortasına hizalanır.
         if (anchor) {
@@ -100,7 +101,9 @@ class StartMenu {
             this.menu.setSourceAlignment(0.5);
             this.menu._boxPointer.setPosition(this._panel, 0.5);
         } else {
+            // Düğme gizliyse menü panelin başından açılır.
             this.menu.setSourceAlignment(0);
+            this.menu._boxPointer.setPosition(this.button.mapped ? this.button : this._panel, 0);
         }
         this._entry.grab_key_focus();
     }
@@ -113,7 +116,7 @@ class StartMenu {
 
     _onOpenChanged(open) {
         if (open) {
-            if (this._anchor)
+            if (this._anchor && !this._panel.isMerged)
                 return;
             this._panel.intellihide?.revealAndHold(HOLD_START_MENU);
             this._panel.showAppsIconWrapper.realShowAppsIcon.hideLabel?.();

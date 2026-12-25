@@ -6,6 +6,7 @@ from .. import components, settings, shell
 from .common import action_button, confirm
 
 SHELL = "org.gnome.shell"
+MERGED = "atolye-merged"
 STEP, STEPS = 100, 40  # durum değişikliği en çok 4 saniye beklenir (ms, adet)
 
 
@@ -126,6 +127,7 @@ class ComponentPage(Adw.PreferencesPage):
     def __init__(self, window, component):
         super().__init__()
         self.window, self.component = window, component
+        self.split_rows = []
         group = Adw.PreferencesGroup()
         self.toggle = ComponentSwitch(window, component, f"{component.title} kullan",
                                       f"{component.based_on} temel alınmıştır", self._changed)
@@ -139,6 +141,23 @@ class ComponentPage(Adw.PreferencesPage):
 
     def _changed(self, status):
         self.all.set_sensitive(status.on)
+        self._sync_split()
+
+    def set_split_rows(self, rows):
+        """Tek panel kullanılırken işe yaramayan satırlar gizlenir."""
+        self.split_rows = rows
+        if rows:
+            gsettings = settings.get_settings(components.PANEL.schema)
+            handler = gsettings.connect(f"changed::{MERGED}", lambda *_: self._sync_split())
+            self.connect("destroy", lambda *_: gsettings.disconnect(handler))
+            self._sync_split()
+
+    def _sync_split(self):
+        if self.split_rows:
+            merged = self.toggle.status.on and \
+                settings.get_settings(components.PANEL.schema).get_boolean(MERGED)
+            for row in self.split_rows:
+                row.set_visible(not merged)
 
     def _open_all(self):
         self.toggle.service.call(

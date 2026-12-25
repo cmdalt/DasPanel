@@ -39,6 +39,7 @@ class Item:
     replaces: tuple = ()  # xkb: seçim değişince kaldırılacak, listede olmayan çakışan seçenekler
     fallback: object = None  # monitor-*: kayıtlı değer yokken kullanılan anahtar ya da değer
     parameter: str = ""  # effect: bulanıklık efektinin parametresi
+    split: bool = False  # yalnızca üst ve alt panel ayrıyken geçerli
 
     @property
     def id(self):
@@ -51,7 +52,6 @@ class Group:
     items: tuple
     description: str = ""
     switch: tuple = ()  # grubun başındaki bileşen anahtarı: (bileşen, başlık, alt başlık)
-    link: tuple = ()  # grubun sonundaki sayfa bağlantısı: (sayfa, başlık, alt başlık)
 
 
 @dataclass(frozen=True)
@@ -62,8 +62,8 @@ class Page:
     groups: tuple
 
 
-def switch(schema, key, title, subtitle=""):
-    return Item("switch", schema, key, title, subtitle)
+def switch(schema, key, title, subtitle="", split=False):
+    return Item("switch", schema, key, title, subtitle, split=split)
 
 
 def choice(schema, key, title, *choices, subtitle=""):
@@ -117,48 +117,6 @@ PAGES = (
                    ("none", "Kapalı"), ("slight", "Hafif"),
                    ("medium", "Orta"), ("full", "Tam")),
         )),
-    )),
-    Page("topbar", "Üst panel", "focus-top-bar-symbolic", (
-        Group("Mac düzeni", (
-            Item("spin", MAC_SCHEMA, "bar-height", "Kalınlık (piksel)", range=(24, 64, 1, 0)),
-            switch(MAC_SCHEMA, "custom-opacity", "Saydamlığı kendin ayarla"),
-            Item("spin", MAC_SCHEMA, "bar-opacity", "Opaklık",
-                 "0 tamamen saydam, 1 tamamen dolu", range=(0, 1, 0.05, 2)),
-            switch(MAC_SCHEMA, "show-start", "Başlat düğmesi"),
-            switch(MAC_SCHEMA, "show-files", "Files menüsü"),
-            switch(MAC_SCHEMA, "show-clock", "Tarih ve saat"),
-            switch(MAC_SCHEMA, "show-wifi", "Wi-Fi düğmesi"),
-            switch(MAC_SCHEMA, "show-sound", "Ses düğmesi"),
-            switch(MAC_SCHEMA, "show-battery", "Pil düğmesi"),
-            switch(MAC_SCHEMA, "show-control-center", "Denetim Merkezi"),
-            switch(MAC_SCHEMA, "show-shutdown", "Kapatma düğmesi"),
-            switch(MAC_SCHEMA, "clock-in-status", "Saati simgelerin yanına al",
-                   "Kapalıyken tarih ve saat ortada durur"),
-            Item("order", MAC_SCHEMA, "status-order", "Sağdaki simgelerin sırası",
-                 "Soldan sağa. Saat, yalnızca simgelerin yanındayken sıralanır", choices=(
-                     ("clock", "Tarih ve saat"), ("wifi", "Wi-Fi"), ("sound", "Ses"),
-                     ("battery", "Pil"), ("control-center", "Denetim Merkezi"),
-                     ("shutdown", "Kapatma"),
-                 )),
-        ), "Atölye Panel kullanıyorsan Panel sayfasındaki “GNOME üst çubuğunu da göster” açık olmalı.",
-           switch=(MAC, "Mac düzenini kullan",
-                   "Üst panele ayrı düğmeler, alttaki panele İndirilenler ve çöp kutusu ekler")),
-        Group("Başlat menüsü", (), switch=(
-            START, "Başlat menüsünü kullan",
-            "Super tuşu ve başlat düğmesiyle açılır, Atölye Panel açıkken çalışır")),
-        Group("Saat ve pil", (
-            switch(IFACE, "clock-show-weekday", "Haftanın günü"),
-            switch(IFACE, "clock-show-date", "Tarih"),
-            switch(IFACE, "clock-show-seconds", "Saniye"),
-            choice(IFACE, "clock-format", "Saat biçimi",
-                   ("24h", "24 saat"), ("12h", "12 saat")),
-            switch(IFACE, "show-battery-percentage", "Pil yüzdesi"),
-        )),
-        Group("Durum simgeleri", (
-            Item("spin", TOPBAR_SCHEMA, "icon-spacing", "Simgelerin arası (piksel)",
-                 "0 iken simgeler bitişik durur", range=(0, 60, 1, 0)),
-        ), switch=(TOPBAR, "Simgelerin arasını ayarla",
-                   "Üst çubukta ve Atölye Panel'de simgeleri eşit aralıkla dizer")),
     )),
     Page("desktop", "Masaüstü", "video-display-symbolic", (
         Group("Davranış", (
@@ -259,29 +217,62 @@ PAGES = (
 COMPONENT_PAGES = (
     Page(PANEL_COMPONENT.name, "Panel", "view-dual-symbolic", (
         Group("Yerleşim", (
-            Item("monitor-choice", PANEL, "panel-positions", "Konum", choices=(
-                ("BOTTOM", "Altta"), ("TOP", "Üstte"), ("LEFT", "Solda"), ("RIGHT", "Sağda"),
-            ), fallback="panel-position"),
+            switch(PANEL, "atolye-merged", "Üst ve alt paneli birleştir",
+                   "Solda başlat ve Files, ortada uygulamalar, sağda saat ve simgeler durur"),
+            Item("monitor-choice", PANEL, "panel-positions", "Konum",
+                 "Tek panel altta ya da üstte durabilir", choices=(
+                     ("BOTTOM", "Altta"), ("TOP", "Üstte"), ("LEFT", "Solda"), ("RIGHT", "Sağda"),
+                 ), fallback="panel-position"),
             Item("monitor-spin", PANEL, "panel-sizes", "Kalınlık (piksel)",
                  range=(16, 128, 2, 0), fallback="panel-size"),
             Item("monitor-choice", PANEL, "panel-lengths", "Uzunluk", choices=(
                 (100, "Ekran boyunca"), (80, "%80"), (60, "%60"), (40, "%40"),
                 (-1, "İçeriği kadar"),
-            ), fallback=100),
+            ), fallback=100, split=True),
             Item("monitor-choice", PANEL, "panel-anchors", "Hizalama",
                  "Panel ekran boyunca uzanmıyorsa geçerlidir", choices=(
                      ("START", "Başta"), ("MIDDLE", "Ortada"), ("END", "Sonda"),
-                 ), fallback="MIDDLE"),
+                 ), fallback="MIDDLE", split=True),
             switch(PANEL, "multi-monitors", "Tüm ekranlarda göster"),
-            switch(PANEL, "stockgs-keep-top-panel", "GNOME üst çubuğunu da göster"),
-        ), "Konum, kalınlık, uzunluk ve hizalama tüm ekranlara uygulanır.",
-           link=("topbar", "Üst panel ayarları",
-                 "Mac düzeni, başlat menüsü, saat, pil ve durum simgelerinin aralığı")),
+            switch(PANEL, "stockgs-keep-top-panel", "GNOME üst çubuğunu da göster", split=True),
+        ), "Konum ve kalınlık tüm ekranlara uygulanır."),
+        Group("Soldaki ve sağdaki düğmeler", (
+            Item("spin", MAC_SCHEMA, "bar-height", "Üst panelin kalınlığı (piksel)",
+                 range=(24, 64, 1, 0), split=True),
+            switch(MAC_SCHEMA, "custom-opacity", "Üst panelin saydamlığını kendin ayarla",
+                   split=True),
+            Item("spin", MAC_SCHEMA, "bar-opacity", "Üst panelin opaklığı",
+                 "0 tamamen saydam, 1 tamamen dolu", range=(0, 1, 0.05, 2), split=True),
+            switch(MAC_SCHEMA, "show-start", "Başlat düğmesi"),
+            switch(MAC_SCHEMA, "show-files", "Files menüsü"),
+            switch(MAC_SCHEMA, "show-clock", "Tarih ve saat"),
+            switch(MAC_SCHEMA, "show-wifi", "Wi-Fi düğmesi"),
+            switch(MAC_SCHEMA, "show-sound", "Ses düğmesi"),
+            switch(MAC_SCHEMA, "show-battery", "Pil düğmesi"),
+            switch(MAC_SCHEMA, "show-control-center", "Denetim Merkezi"),
+            switch(MAC_SCHEMA, "show-shutdown", "Kapatma düğmesi"),
+            switch(MAC_SCHEMA, "clock-in-status", "Saati simgelerin yanına al",
+                   "Kapalıyken tarih ve saat üst panelin ortasında durur", split=True),
+            Item("order", MAC_SCHEMA, "status-order", "Sağdaki simgelerin sırası",
+                 "Soldan sağa", choices=(
+                     ("clock", "Tarih ve saat"), ("wifi", "Wi-Fi"), ("sound", "Ses"),
+                     ("battery", "Pil"), ("control-center", "Denetim Merkezi"),
+                     ("shutdown", "Kapatma"),
+                 )),
+        ), switch=(MAC, "Mac düzenini kullan",
+                   "Solda başlat ve Files, sağda ayrı düğmeler, uygulamaların yanında "
+                   "İndirilenler ve çöp kutusu")),
+        Group("Başlat menüsü", (), switch=(
+            START, "Başlat menüsünü kullan",
+            "Super tuşu ve başlat düğmesiyle açılır, Atölye Panel açıkken çalışır")),
         Group("Simge aralığı", (
             Item("app-gap", PANEL, "appicon-margin", "Uygulama simgelerinin arası (piksel)",
                  "Daha da sıklaştırmak için “Simge iç boşluğu” değerini düşür",
                  range=(8, 80, 2, 0)),
-        ), "Paneldeki durum simgeleri, Üst panel sayfasında seçilen aralığı kullanır."),
+            Item("spin", TOPBAR_SCHEMA, "icon-spacing", "Durum simgelerinin arası (piksel)",
+                 "0 iken simgeler bitişik durur", range=(0, 60, 1, 0)),
+        ), switch=(TOPBAR, "Durum simgelerinin arasını ayarla",
+                   "Saat, pil ve ses gibi simgeleri eşit aralıkla dizer")),
         Group("Görünüm", (
             switch(PANEL, "trans-use-custom-opacity", "Saydamlığı kendin ayarla",
                    "Paneldeki bulanıklığın görünmesi için aç ve opaklığı düşür"),
@@ -322,6 +313,14 @@ COMPONENT_PAGES = (
             switch(PANEL, "intellihide-hide-from-windows", "Yalnızca pencere üstüne gelince gizle"),
             switch(PANEL, "hide-overview-on-startup", "Oturum açılınca masaüstünü göster",
                    "Kapalıysa Etkinlikler görünümü açılır"),
+        )),
+        Group("Saat ve pil", (
+            switch(IFACE, "clock-show-weekday", "Haftanın günü"),
+            switch(IFACE, "clock-show-date", "Tarih"),
+            switch(IFACE, "clock-show-seconds", "Saniye"),
+            choice(IFACE, "clock-format", "Saat biçimi",
+                   ("24h", "24 saat"), ("12h", "12 saat")),
+            switch(IFACE, "show-battery-percentage", "Pil yüzdesi"),
         )),
     )),
     Page(BLUR_COMPONENT.name, "Bulanıklık", "weather-fog-symbolic", (

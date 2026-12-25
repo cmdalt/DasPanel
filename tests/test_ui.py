@@ -266,7 +266,7 @@ class Ui(unittest.TestCase):
         if not settings.has_key(catalog.MAC_SCHEMA, "status-order"):
             self.skipTest("Mac düzeni şeması derlenmemiş")
         gsettings = settings.get_settings(catalog.MAC_SCHEMA)
-        page = self.window.stack.get_child_by_name("topbar")
+        page = self.window.stack.get_child_by_name("panel")
         row = next(r for r in children(page) if isinstance(r, Adw.ExpanderRow))
 
         def shown():
@@ -280,21 +280,38 @@ class Ui(unittest.TestCase):
         gsettings.reset("status-order")
         self.assertEqual(shown()[:3], ["Tarih ve saat", "Wi-Fi", "Ses"])
 
-    def test_page_link(self):
-        self.window.show_page("panel")
+    def test_single_panel_hides_split_rows(self):
+        if not settings.has_key(catalog.PANEL, "atolye-merged"):
+            self.skipTest("panel şeması derlenmemiş")
+        gsettings = settings.get_settings(catalog.PANEL)
         page = self.window.stack.get_child_by_name("panel")
-        row = next(r for r in children(page) if isinstance(r, Adw.ActionRow)
-                   and r.get_title() == "Üst panel ayarları")
-        row.emit("activated")
-        self.assertEqual(self.window.stack.get_visible_child_name(), "topbar")
-        self.window.show_page("appearance")
+        rows = {r.get_title(): r for r in children(page) if isinstance(r, Adw.PreferencesRow)}
+        split = [item.title for item in catalog.all_items() if item.split]
+        self.assertIn("Uzunluk", split)
+
+        def shown():
+            return {rows[title].get_visible() for title in split}
+        before = page.toggle.status
+        try:
+            page.toggle._apply(components.Status(on=True))
+            self.assertEqual(shown(), {False})
+            self.assertTrue(rows["Konum"].get_visible())
+            gsettings.set_boolean("atolye-merged", False)
+            self.assertEqual(shown(), {True})
+            gsettings.reset("atolye-merged")
+            self.assertEqual(shown(), {False})
+            page.toggle._apply(components.Status(on=False))  # panel kapalıyken üst çubuk ayrıdır
+            self.assertEqual(shown(), {True})
+        finally:
+            gsettings.reset("atolye-merged")
+            page.toggle._apply(before)
 
     def test_mac_group(self):
-        page = self.window.stack.get_child_by_name("topbar")
+        page = self.window.stack.get_child_by_name("panel")
         titles = [r.get_title() for r in children(page) if isinstance(r, Adw.PreferencesRow)]
         self.assertIn("Mac düzenini kullan", titles)
         self.assertIn("Başlat menüsünü kullan", titles)
-        self.assertIn("Simgelerin arası (piksel)", titles)
+        self.assertIn("Durum simgelerinin arası (piksel)", titles)
         old = [r for r in children(page) if isinstance(r, Adw.ActionRow)
                and r.get_title().endswith("hâlâ kurulu")]
         self.assertFalse(any(r.get_visible() for r in old))

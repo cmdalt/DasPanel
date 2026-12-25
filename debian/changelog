@@ -1,3 +1,11 @@
+atolye (0.10.0) unstable; urgency=medium
+
+  * Top bar and bottom panel are one panel: start and Files on the left, apps
+    in the middle, clock and status icons on the right. Can be split again.
+  * All panel settings are on one page.
+
+ -- Atolye Developers <atolye@localhost>  Fri, 25 Dec 2026 11:40:00 +0000
+
 atolye (0.9.5) unstable; urgency=medium
 
   * Window buttons: Mac style icons (thin minus and cross, two solid
