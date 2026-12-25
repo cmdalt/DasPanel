@@ -1,27 +1,51 @@
-.baslat-menu { -boxpointer-gap: 8px; }
-.baslat-content { padding: 18px 18px 12px 18px; border-radius: 16px; }
-.baslat-root { width: 600px; spacing: 12px; }
-.baslat-search { border-radius: 20px; padding: 9px 14px; }
-.baslat-header { spacing: 8px; padding: 0 6px; }
-.baslat-title { font-weight: bold; }
-.baslat-link { border-radius: 8px; padding: 5px 12px; background-color: rgba(128,128,128,0.22); }
-.baslat-page { spacing: 6px; padding: 0 4px; }
-.baslat-section { font-weight: bold; padding: 10px 6px 4px 6px; }
+/* Zemin ve ok tek parça çizilir; rengi temadan bağımsız koyu ve yarı saydamdır. */
+.popup-menu-boxpointer.baslat-menu {
+    -boxpointer-gap: 4px;
+    -arrow-rise: 10px;
+    -arrow-base: 22px;
+    -arrow-border-radius: 14px;
+    -arrow-border-width: 1px;
+    -arrow-border-color: rgba(255,255,255,0.2);
+    -arrow-background-color: rgba(36,34,42,0.84);
+}
+.popup-menu-content.baslat-content {
+    padding: 10px 22px 12px 22px;
+    margin: 0;
+    border: none;
+    border-radius: 14px;
+    background-color: transparent;
+    box-shadow: none;
+    color: #ffffff;
+}
+.baslat-root { width: 484px; }
+.baslat-root StLabel { color: #ffffff; }
+.baslat-search { border-radius: 8px; padding: 10px 14px; margin-bottom: 14px; color: #ffffff; caret-color: #ffffff; background-color: rgba(255,255,255,0.1); border: 1px solid rgba(255,255,255,0.24); box-shadow: none; }
+.baslat-search:hover { background-color: rgba(255,255,255,0.14); }
+.baslat-search:focus { background-color: rgba(255,255,255,0.14); border-color: rgba(255,255,255,0.45); box-shadow: none; }
+.baslat-search StLabel.hint-text { color: rgba(255,255,255,0.65); }
+.baslat-search StIcon { color: rgba(255,255,255,0.8); padding-right: 6px; }
+.baslat-header { spacing: 8px; padding: 0 0 6px 4px; }
+.baslat-title, .baslat-documents-title { font-weight: bold; }
+.baslat-link { border-radius: 8px; padding: 4px 8px; color: rgba(255,255,255,0.75); }
 .baslat-letter { font-weight: bold; padding: 8px 10px 2px 10px; opacity: 0.7; }
-.baslat-row { spacing: 2px; }
-.baslat-tile { width: 93px; border-radius: 10px; padding: 10px 2px 8px 2px; }
-.baslat-tile-box { spacing: 6px; }
-.baslat-tile-label { font-size: 0.9em; text-align: center; }
+.baslat-row { spacing: 8px; height: 96px; padding-bottom: 8px; }
+.baslat-tile { width: 111px; border-radius: 8px; padding: 10px 2px 6px 2px; }
+.baslat-tile-box { spacing: 8px; }
+.baslat-tile-label { font-size: 0.92em; text-align: center; }
+.baslat-documents-title { height: 26px; padding: 12px 0 6px 4px; }
 .baslat-item { border-radius: 8px; padding: 7px 10px; }
+.baslat-document { height: 26px; padding: 6px 4px; }
 .baslat-item-box { spacing: 12px; }
 .baslat-empty { padding: 24px; text-align: center; }
-.baslat-footer { spacing: 6px; padding-top: 10px; border-top: 1px solid rgba(128,128,128,0.3); }
-.baslat-user { border-radius: 10px; padding: 5px 10px; }
+.baslat-footer { spacing: 4px; margin-top: 12px; padding-top: 10px; border-top: 1px solid rgba(255,255,255,0.18); }
+.baslat-user { border-radius: 8px; padding: 4px 8px 4px 4px; }
 .baslat-user-box { spacing: 10px; }
-.baslat-icon-button { border-radius: 10px; padding: 9px; }
-.baslat-icon-button StIcon { icon-size: 16px; }
-.baslat-link:hover, .baslat-tile:hover, .baslat-item:hover, .baslat-user:hover, .baslat-icon-button:hover { background-color: rgba(128,128,128,0.32); }
-.baslat-link:active, .baslat-tile:active, .baslat-item:active, .baslat-user:active, .baslat-icon-button:active { background-color: rgba(128,128,128,0.45); }
-.baslat-link:focus, .baslat-tile:focus, .baslat-item:focus, .baslat-user:focus, .baslat-icon-button:focus { box-shadow: inset 0 0 0 2px -st-accent-color; }
-.baslat-first { background-color: rgba(128,128,128,0.25); }
-.baslat-avatar { icon-size: 32px; border-radius: 999px; }
+.baslat-user-name { max-width: 150px; }
+.baslat-icon-button { border-radius: 8px; padding: 9px; }
+.baslat-icon-box { spacing: 8px; }
+.baslat-icon-button StIcon { icon-size: 18px; color: #ffffff; }
+.baslat-link:hover, .baslat-tile:hover, .baslat-item:hover, .baslat-user:hover, .baslat-icon-button:hover { background-color: rgba(255,255,255,0.14); }
+.baslat-link:active, .baslat-tile:active, .baslat-item:active, .baslat-user:active, .baslat-icon-button:active { background-color: rgba(255,255,255,0.22); }
+.baslat-link:focus, .baslat-tile:focus, .baslat-item:focus, .baslat-user:focus, .baslat-icon-button:focus { background-color: rgba(255,255,255,0.14); box-shadow: inset 0 0 0 1px rgba(255,255,255,0.45); }
+.baslat-first { background-color: rgba(255,255,255,0.12); }
+.baslat-avatar { icon-size: 34px; border-radius: 999px; }

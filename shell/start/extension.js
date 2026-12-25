@@ -20,8 +20,16 @@ import {ensureActorVisibleInScrollView} from 'resource:///org/gnome/shell/misc/a
 
 import {GuardedExtension} from './guard.js';
 
-const COLUMNS = 6;
+const COLUMNS = 4;
 const MAX_RESULTS = 12;
+const MAX_ROWS = 3;
+const MAX_DOCUMENTS = 4;
+// stylesheet.css'teki yükseklikler; sayfa değişince menünün boyu oynamasın diye burada da gerekir.
+const ROW_HEIGHT = 104;
+const DOCUMENT_HEIGHT = 38;
+const DOCUMENTS_TITLE_HEIGHT = 44;
+// Menünün listeler dışında kalan bölümü: arama, başlık, alt satır ve boşluklar
+const CHROME_HEIGHT = 212;
 // Panelin kendi tutma bayrakları 1, 2 ve 4; bizimki onlarla çakışmasın.
 const HOLD_START_MENU = 8;
 // Atölye Mac Stili açıksa menü dock yerine üst çubuktaki bu düğmeden açılır.
@@ -30,12 +38,84 @@ const TOP_BAR_ROLE = 'atolye-mac-logo';
 const vertical = params =>
     new St.BoxLayout({orientation: Clutter.Orientation.VERTICAL, x_expand: true, ...params});
 
+// Uygulamaların ortak "son kullanılanlar" dosyasındaki belgeler, en yenisi başta.
+class RecentDocuments {
+    constructor() {
+        this.items = [];
+        this._cancellable = new Gio.Cancellable();
+        this._privacy = new Gio.Settings({schema_id: 'org.gnome.desktop.privacy'});
+        this._file = Gio.File.new_for_path(
+            GLib.build_filenamev([GLib.get_user_data_dir(), 'recently-used.xbel']));
+    }
+
+    async load() {
+        try {
+            this.items = this._privacy.get_boolean('remember-recent-files')
+                ? await this._existing(this._parse(await this._read())) : [];
+        } catch (e) {
+            this.items = [];
+            if (!e.matches?.(Gio.IOErrorEnum, Gio.IOErrorEnum.NOT_FOUND) &&
+                !e.matches?.(Gio.IOErrorEnum, Gio.IOErrorEnum.CANCELLED))
+                console.warn(`Atölye Başlat: son belgeler okunamadı: ${e.message}`);
+        }
+    }
+
+    _read() {
+        return new Promise((resolve, reject) => {
+            this._file.load_contents_async(this._cancellable, (file, result) => {
+                try {
+                    resolve(file.load_contents_finish(result)[1]);
+                } catch (e) {
+                    reject(e);
+                }
+            });
+        });
+    }
+
+    _parse(data) {
+        const bookmarks = new GLib.BookmarkFile();
+        bookmarks.load_from_data(data);
+        const used = uri => Math.max(bookmarks.get_visited_date_time(uri).to_unix(),
+            bookmarks.get_modified_date_time(uri).to_unix());
+        return bookmarks.get_uris()
+            .filter(uri => uri.startsWith('file://') && !bookmarks.get_is_private(uri))
+            .map(uri => ({uri, type: bookmarks.get_mime_type(uri), time: used(uri)}))
+            .filter(({type}) => type !== 'inode/directory')
+            .sort((a, b) => b.time - a.time)
+            .slice(0, 5 * MAX_DOCUMENTS);
+    }
+
+    // Silinmiş ya da taşınmış belgeler atlanır.
+    async _existing(items) {
+        const checked = await Promise.all(items.map(item => new Promise(resolve => {
+            Gio.File.new_for_uri(item.uri).query_info_async(
+                'standard::display-name,standard::icon,standard::type', Gio.FileQueryInfoFlags.NONE,
+                GLib.PRIORITY_DEFAULT, this._cancellable, (file, result) => {
+                    try {
+                        const info = file.query_info_finish(result);
+                        resolve(info.get_file_type() === Gio.FileType.REGULAR
+                            ? {...item, name: info.get_display_name(), icon: info.get_icon()} : null);
+                    } catch {
+                        resolve(null);
+                    }
+                });
+        })));
+        return checked.filter(Boolean);
+    }
+
+    destroy() {
+        this._cancellable.cancel();
+    }
+}
+
 class StartMenu {
-    constructor(panel, settings) {
+    constructor(panel, settings, recent) {
         this._panel = panel;
         this._settings = settings;
+        this._recent = recent;
         this._appSystem = Shell.AppSystem.get_default();
         this._results = [];
+        this._shownDocuments = [];
         this._page = 'pinned';
 
         const wrapper = panel.showAppsIconWrapper;
@@ -78,12 +158,13 @@ class StartMenu {
         }
         if (Main.overview.visible)
             Main.overview.hide();
-        this._entry.set_text('');
-        this._showPage('pinned');
         const area = Main.layoutManager.getWorkAreaForMonitor(this._panel.monitor.index);
         const scale = St.ThemeContext.get_for_stage(global.stage).scale_factor;
-        const height = Math.round(Math.min(430, area.height / scale - 260));
-        this._scroll.set_style(`height: ${height}px;`);
+        this._room = Math.floor(area.height / scale) - CHROME_HEIGHT;
+        this._lock.visible = SystemActions.getDefault().can_lock_screen;
+        this._entry.set_text('');
+        this._showPage('pinned');
+        this._reloadDocuments();
         const anchor = this._topBarButton();
         this._anchor = anchor;
         // Dock gizliyse menü konumunu hesaplamadan önce yerine gelmeli.
@@ -94,7 +175,7 @@ class StartMenu {
         this.menu.open(BoxPointer.PopupAnimation.FULL);
         // Yatay dock içeriği kadar uzunsa menü düğmeye değil, dock'un ortasına hizalanır.
         if (anchor) {
-            this.menu.setSourceAlignment(0);
+            this.menu.setSourceAlignment(0.5);
             this.menu._boxPointer.setPosition(anchor, 0);
             anchor.add_style_pseudo_class('active');
         } else if (this._panel.geom.dynamic && !this._panel.geom.vertical) {
@@ -102,7 +183,7 @@ class StartMenu {
             this.menu._boxPointer.setPosition(this._panel, 0.5);
         } else {
             // Düğme gizliyse menü panelin başından açılır.
-            this.menu.setSourceAlignment(0);
+            this.menu.setSourceAlignment(this.button.mapped ? 0.5 : 0);
             this.menu._boxPointer.setPosition(this.button.mapped ? this.button : this._panel, 0);
         }
         this._entry.grab_key_focus();
@@ -134,7 +215,7 @@ class StartMenu {
 
         this._entry = new St.Entry({
             style_class: 'search-entry baslat-search',
-            hint_text: 'Uygulama ara',
+            hint_text: 'Uygulama, dosya ve ayarlarda ara…',
             can_focus: true,
             x_expand: true,
             primary_icon: new St.Icon({icon_name: 'edit-find-symbolic', icon_size: 16}),
@@ -165,6 +246,8 @@ class StartMenu {
             child: this._content,
         });
         root.add_child(this._scroll);
+        this._documents = vertical({style_class: 'baslat-documents'});
+        root.add_child(this._documents);
         root.add_child(this._buildFooter());
 
         // Bir kutucuk odaktayken yazmaya başlanırsa harf aramaya gider.
@@ -187,7 +270,8 @@ class StartMenu {
 
         const user = AccountsService.UserManager.get_default().get_user(GLib.get_user_name());
         const avatar = new Avatar(user, {styleClass: 'baslat-avatar', iconSize: 32});
-        const name = new St.Label({y_align: Clutter.ActorAlign.CENTER});
+        const name = new St.Label({y_align: Clutter.ActorAlign.CENTER, style_class: 'baslat-user-name'});
+        name.clutter_text.ellipsize = Pango.EllipsizeMode.END;
         const sync = () => {
             avatar.update();
             name.text = (user.is_loaded && user.get_real_name()) || GLib.get_user_name();
@@ -205,19 +289,28 @@ class StartMenu {
         footer.add_child(userButton);
         footer.add_child(new St.Widget({x_expand: true}));
 
-        const add = (icon, label, callback) => {
+        const add = (icon, label, callback, text = null) => {
+            const box = new St.BoxLayout({style_class: 'baslat-icon-box'});
+            box.add_child(new St.Icon({icon_name: icon}));
+            if (text)
+                box.add_child(new St.Label({text, y_align: Clutter.ActorAlign.CENTER}));
             const button = new St.Button({
                 style_class: 'baslat-icon-button',
                 can_focus: true,
                 accessible_name: label,
-                child: new St.Icon({icon_name: icon}),
+                child: box,
             });
             button.connect('clicked', () => callback(button));
             footer.add_child(button);
+            return button;
         };
-        add('folder-symbolic', 'Dosyalar', () => this._launchId('org.gnome.Nautilus.desktop'));
         add('emblem-system-symbolic', 'Ayarlar', () => this._launchId('org.gnome.Settings.desktop'));
-        add('system-shutdown-symbolic', 'Güç', button => this._openPowerMenu(button));
+        this._lock = add('system-lock-screen-symbolic', 'Kilitle', () => {
+            this.menu.close(BoxPointer.PopupAnimation.NONE);
+            SystemActions.getDefault().activateLockScreen();
+        });
+        add('system-shutdown-symbolic', 'Kapat ya da yeniden başlat',
+            button => this._openPowerMenu(button), 'Kapat/Yeniden Başlat');
         return footer;
     }
 
@@ -237,17 +330,76 @@ class StartMenu {
 
     _showPage(page) {
         this._page = page;
+        this._searching = false;
         this._clear();
         this._setSwitchShown(true);
         if (page === 'pinned') {
-            this._title.text = 'Sabitlenenler';
-            this._switch.label = 'Tüm uygulamalar ›';
+            this._title.text = 'Sabitlenmiş Uygulamalar';
+            this._switch.label = 'Tümü ›';
             this._fillPinned();
+            this._fillDocuments();
         } else {
-            this._title.text = 'Tüm uygulamalar';
+            this._title.text = 'Tüm Uygulamalar';
             this._switch.label = '‹ Geri';
             this._fillAll();
         }
+        this._resize();
+    }
+
+    // Uygulama listesi ve arama, sabitlenenlerle son belgelerin toplam yerini kaplar.
+    _resize() {
+        const documents = this._shownDocuments.length
+            ? DOCUMENTS_TITLE_HEIGHT + DOCUMENT_HEIGHT * this._shownDocuments.length : 0;
+        const fitting = Math.floor((this._room - documents) / ROW_HEIGHT);
+        const rows = Math.max(1, Math.min(this._pinnedRows, MAX_ROWS, fitting));
+        const pinned = this._page === 'pinned' && !this._searching;
+        this._documents.visible = pinned && documents > 0;
+        const height = pinned ? rows * ROW_HEIGHT
+            : Math.max(rows * ROW_HEIGHT + documents, Math.min(2 * ROW_HEIGHT, this._room));
+        this._scroll.set_style(`height: ${height}px;`);
+    }
+
+    _fillDocuments() {
+        this._documents.destroy_all_children();
+        this._shownDocuments = this._settings.get_boolean('show-recent')
+            ? this._recent.items.slice(0, MAX_DOCUMENTS) : [];
+        if (!this._shownDocuments.length)
+            return;
+        this._documents.add_child(new St.Label({
+            text: 'Son Belgeler', style_class: 'baslat-documents-title',
+        }));
+        for (const item of this._shownDocuments)
+            this._documents.add_child(this._documentButton(item));
+    }
+
+    _documentButton(item) {
+        const icon = new St.Icon({gicon: item.icon, icon_size: 24});
+        const button = this._button('baslat-item baslat-document', this._itemBox(icon, item.name));
+        button.accessible_name = item.name;
+        button.connect('clicked', () => this._openDocument(item));
+        return button;
+    }
+
+    _openDocument({uri, name}) {
+        this.menu.close(BoxPointer.PopupAnimation.FADE);
+        Gio.AppInfo.launch_default_for_uri_async(uri, global.create_app_launch_context(0, -1), null,
+            (_source, result) => {
+                try {
+                    Gio.AppInfo.launch_default_for_uri_finish(result);
+                } catch (e) {
+                    Main.notifyError(`${name} açılamadı`, e.message);
+                }
+            });
+    }
+
+    async _reloadDocuments() {
+        const shown = this._shownDocuments.map(({uri}) => uri).join();
+        await this._recent.load();
+        if (this._destroyed || this._page !== 'pinned' || this._searching ||
+            shown === this._recent.items.slice(0, MAX_DOCUMENTS).map(({uri}) => uri).join())
+            return;
+        this._fillDocuments();
+        this._resize();
     }
 
     _fillPinned() {
@@ -257,16 +409,7 @@ class StartMenu {
             this._addGrid(pinned);
         else
             this._addEmpty('Bir uygulamaya sağ tıklayıp Başlat’a sabitleyebilirsin.');
-
-        const frequent = Shell.AppUsage.get_default().get_most_used()
-            .filter(app => app.get_app_info()?.should_show() && !ids.includes(app.id))
-            .slice(0, COLUMNS);
-        if (frequent.length) {
-            this._content.add_child(new St.Label({
-                text: 'Sık kullanılanlar', style_class: 'baslat-section',
-            }));
-            this._addGrid(frequent);
-        }
+        this._pinnedRows = Math.ceil(pinned.length / COLUMNS);
     }
 
     _fillAll() {
@@ -293,6 +436,7 @@ class StartMenu {
             this._showPage('pinned');
             return;
         }
+        this._searching = true;
         this._clear();
         this._title.text = 'Sonuçlar';
         this._setSwitchShown(false);
@@ -303,9 +447,17 @@ class StartMenu {
             .slice(0, MAX_RESULTS);
         for (const app of apps)
             this._addAppItem(app);
+        const wanted = query.toLocaleLowerCase('tr');
+        const documents = this._settings.get_boolean('show-recent') ? this._recent.items : [];
+        for (const item of documents
+            .filter(({name}) => name.toLocaleLowerCase('tr').includes(wanted)).slice(0, MAX_DOCUMENTS)) {
+            this._addItem(new St.Icon({gicon: item.icon, icon_size: 24}), item.name,
+                () => this._openDocument(item));
+        }
         this._addItem(new St.Icon({icon_name: 'edit-find-symbolic', icon_size: 24}),
             `“${query}” için dosya ve ayarlarda ara`, () => this._searchInOverview(query));
         this._content.get_first_child().add_style_class_name('baslat-first');
+        this._resize();
     }
 
     _searchInOverview(query) {
@@ -324,7 +476,7 @@ class StartMenu {
             const row = new St.BoxLayout({style_class: 'baslat-row'});
             for (const app of apps.slice(i, i + COLUMNS)) {
                 const box = vertical({style_class: 'baslat-tile-box'});
-                const icon = app.create_icon_texture(40);
+                const icon = app.create_icon_texture(52);
                 icon.x_align = Clutter.ActorAlign.CENTER;
                 box.add_child(icon);
                 const label = new St.Label({
@@ -369,7 +521,10 @@ class StartMenu {
             button_mask: St.ButtonMask.ONE | St.ButtonMask.THREE,
             child,
         });
-        button.connect('key-focus-in', () => ensureActorVisibleInScrollView(this._scroll, button));
+        button.connect('key-focus-in', () => {
+            if (this._scroll.contains(button))
+                ensureActorVisibleInScrollView(this._scroll, button);
+        });
         return button;
     }
 
@@ -466,7 +621,6 @@ class StartMenu {
                     activate();
                 });
             };
-            add('Kilitle', actions.can_lock_screen, () => actions.activateLockScreen());
             add('Uyku', actions.can_suspend, () => actions.activateSuspend());
             add('Oturumu kapat', actions.can_logout, () => actions.activateLogout());
             add('Yeniden başlat', actions.can_restart, () => actions.activateRestart());
@@ -497,6 +651,8 @@ export default class AtolyeBaslatExtension extends GuardedExtension {
         this._settings = this.getSettings();
         this._a11ySettings = new Gio.Settings({schema_id: 'org.gnome.desktop.a11y.keyboard'});
         this._menus = [];
+        this._recent = new RecentDocuments();
+        this._recent.load();
         this._panelWatchId = Main.extensionManager.connect('extension-state-changed',
             () => this._syncSoon());
         this._syncPanels();
@@ -510,6 +666,8 @@ export default class AtolyeBaslatExtension extends GuardedExtension {
             GLib.source_remove(this._syncId);
         this._syncId = 0;
         this._detach();
+        this._recent.destroy();
+        this._recent = null;
         this._settings = null;
         this._a11ySettings = null;
     }
@@ -585,7 +743,7 @@ export default class AtolyeBaslatExtension extends GuardedExtension {
         this._destroyMenus();
         this._menus = (this._source.panels ?? [])
             .filter(panel => panel.showAppsIconWrapper)
-            .map(panel => new StartMenu(panel, this._settings));
+            .map(panel => new StartMenu(panel, this._settings, this._recent));
     }
 
     _detach() {

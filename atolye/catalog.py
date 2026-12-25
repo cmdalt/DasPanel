@@ -22,6 +22,7 @@ SHELL = "org.gnome.shell"
 PANEL = PANEL_COMPONENT.schema
 TOPBAR_SCHEMA = TOPBAR.schema
 MAC_SCHEMA = MAC.schema
+START_SCHEMA = START.schema
 
 
 @dataclass(frozen=True)
@@ -268,7 +269,10 @@ COMPONENT_PAGES = (
         ), switch=(MAC, "Mac düzenini kullan",
                    "Başlat ve Files, sağda ayrı düğmeler, uygulamaların yanında "
                    "İndirilenler ve çöp kutusu")),
-        Group("Başlat menüsü", (), switch=(
+        Group("Başlat menüsü", (
+            switch(START_SCHEMA, "show-recent", "Son belgeleri göster",
+                   "Son açtığın dört dosya sabitlenmiş uygulamaların altında durur"),
+        ), switch=(
             START, "Başlat menüsünü kullan",
             "Super tuşu ve başlat düğmesiyle açılır, Atölye Panel açıkken çalışır")),
         Group("Simge aralığı", (
