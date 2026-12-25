@@ -15,7 +15,7 @@ import subprocess
 from dataclasses import dataclass
 from pathlib import Path
 
-from . import themes
+from . import glyphs, themes
 from .design import data_home
 
 OLDEST = 44  # düğme simgelerini temadan alan ilk Electron sürümü
@@ -197,14 +197,6 @@ def _unpatch(folder):
 
 # Simgeler
 
-GLYPHS = {  # 10 birimlik kare, ortası (0, 0)
-    "close": "M-4 -4 L4 4 M4 -4 L-4 4",
-    "minimize": "M-4 0 L4 0",
-    "maximize": "M-3.5 -3.5 H3.5 V3.5 H-3.5 Z",
-    "restore": "M-4 -1.5 H1.5 V4 H-4 Z M-1.5 -4 H4 V1.5",
-}
-
-
 def _svg(name, design, color, edge, ink, cover):
     """GTK simgeyi tek renge boyamasın diye renkler !important ile verilir."""
     plain = design.shape == "plain"
@@ -223,9 +215,9 @@ def _svg(name, design, color, edge, ink, cover):
                      f'rx="{max(0, radius - line / 2):g}" style="{style}"/>')
     # Electron fare üstündeyken ayrı simge istemez; bu yüzden "üzerindeyken" gizli sayılır.
     if plain or design.icons == "always":
-        scale = (16 if plain else height * 0.62) / 10
-        parts.append(f'<path transform="translate(16 16) scale({scale:g})" d="{GLYPHS[name]}" '
-                     f'style="fill:none !important;stroke:{ink} !important;stroke-width:1.7"/>')
+        scale = (16 if plain else height * 0.62) / 16
+        parts.append(f'<path transform="translate(16 16) scale({scale:g}) translate(-8 -8)" '
+                     f'd="{glyphs.PATHS[name]}" style="fill:{ink} !important;fill-rule:evenodd"/>')
     return ('<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32">'
             + "".join(parts) + "</svg>\n")
 

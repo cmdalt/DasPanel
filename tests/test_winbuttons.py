@@ -1,6 +1,7 @@
 """Pencere düğmesi testleri. Geçici bir ev klasöründe çalışır."""
 
 import os
+import re
 import tempfile
 import unittest
 from dataclasses import replace
@@ -84,9 +85,31 @@ class WindowButtons(unittest.TestCase):
     def test_icons_visible_by_default(self):
         self.assertEqual({design.icons for _, design in winbuttons.PRESETS}, {"always"})
         for version in (3, 4):
-            self.assertNotIn("color: transparent", winbuttons.css(winbuttons.Design(), version))
+            self.assertNotIn("background-image: none; box-shadow",
+                             winbuttons.css(winbuttons.Design(), version))
         winbuttons.write(winbuttons.Design(icons="hover"), winbuttons.STORE)
         self.assertEqual(winbuttons.load().icons, "hover")  # kayıtlı seçim korunur
+
+    def test_icon_shapes(self):
+        """Kendi şekillerimiz simge temasının rengini gizler; tema seçilirse resim yazılmaz."""
+        for version in (3, 4):
+            own = winbuttons.css(winbuttons.Design(), version)
+            theme = winbuttons.css(winbuttons.Design(glyphs="theme"), version)
+            self.assertIn(".maximized ", own)
+            self.assertIn("url(", own)
+            self.assertNotIn("url(", theme)
+            self.assertNotIn("color: transparent", theme)
+
+    def test_gtk3_images(self):
+        winbuttons.apply(winbuttons.Design(), self.gsettings)
+        folder = self.home / "config/gtk-3.0"
+        used = set(re.findall(r'url\("([^"]+)"\)', (folder / winbuttons.CSS).read_text()))
+        self.assertTrue(used)
+        self.assertEqual({str(path.relative_to(folder)) for path in
+                          (folder / winbuttons.IMAGES).iterdir()}, used)
+        self.assertFalse((self.gtk4 / winbuttons.IMAGES).exists())
+        winbuttons.restore(self.gsettings)
+        self.assertFalse((folder / winbuttons.IMAGES).exists())
 
     def test_css_covers_every_design(self):
         for shape, _ in winbuttons.SHAPES:

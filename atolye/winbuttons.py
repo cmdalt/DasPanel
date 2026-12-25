@@ -11,7 +11,7 @@ from pathlib import Path
 
 from gi.repository import GLib
 
-from . import electron, settings
+from . import electron, glyphs, settings
 from .design import data_home, read, write
 
 NAMES = ("close", "minimize", "maximize")
@@ -27,6 +27,10 @@ ICONS = (
     ("always", "Her zaman"),
     ("never", "Hiçbir zaman"),
 )
+GLYPHS = (
+    ("own", "Atölye"),
+    ("theme", "Simge temasından"),
+)
 ELECTRON = (
     ("cover", "Büyük ve renkli"),
     ("same", "Seçilen boyutta, gri halkalı"),
@@ -36,6 +40,7 @@ TOOLKITS = {"gtk-3.0": 3, "gtk-4.0": 4}
 STORE = "dugmeler.json"
 PREVIOUS = "dugmeler-onceki.json"
 CSS = "atolye-dugmeler.css"
+IMAGES = "atolye-dugmeler"  # GTK 3 simgelerinin klasörü
 IMPORT = f'@import url("{CSS}"); /* Atölye pencere düğmeleri */'
 LINKED = "/* Atölye: bağlantı "  # gtk.css önceden sembolik bağlantıysa hedefi burada durur
 FLATPAK = tuple(f"xdg-config/{folder}:ro" for folder in TOOLKITS)
@@ -50,6 +55,7 @@ class Design:
     minimize: tuple = (1.0, 0.741, 0.231)
     maximize: tuple = (0.184, 0.788, 0.271)
     icons: str = "always"
+    glyphs: str = "own"
     border: bool = True
     inactive: bool = True  # arka plandaki pencerelerde gri
     left: bool = True
@@ -80,6 +86,8 @@ def load():
         design.shape = "circle"
     if design.icons not in dict(ICONS):
         design.icons = "always"
+    if design.glyphs not in dict(GLYPHS):
+        design.glyphs = "own"
     if design.electron not in dict(ELECTRON):
         design.electron = "cover"
     design.size = min(32, max(10, design.size))
@@ -104,15 +112,22 @@ def _ink(color):
     return _shade(color, 0.65) if light > 0.5 else (1.0, 1.0, 1.0)
 
 
-def css(design, version, scope="", backdrop=":backdrop"):
-    """version: GTK sürümü. scope ve backdrop önizlemede kullanılır."""
+def css(design, version, scope="", backdrop=":backdrop", images=None):
+    """version: GTK sürümü. scope ve backdrop önizlemede kullanılır.
+
+    GTK 3 için gereken resim dosyaları images sözlüğüne eklenir.
+    """
     size, plain = design.size, design.shape == "plain"
     width = round(size * 1.8) if design.shape == "pill" else size
     radius = {"rounded": f"{round(size * 0.3)}px", "square": "0"}.get(design.shape, "9999px")
     glyph = size if plain else max(6, round(size * 0.62))
     icons = "always" if plain else design.icons
+    own = design.glyphs == "own"
     box = (f"min-width: {width}px; min-height: {size}px; border: none; border-radius: {radius}; "
            "background-image: none; outline-offset: 1px;")
+    if own:
+        box += (f" background-size: {glyph}px {glyph}px; background-position: center; "
+                "background-repeat: no-repeat;")
     if version == 4:
         button = f"{scope}windowcontrols > button"
         face = " > image"
@@ -138,31 +153,45 @@ def css(design, version, scope="", backdrop=":backdrop"):
         ]
         shown = f"{button}:hover"
 
+    def picture(name, mark):
+        if not mark:
+            return "none"
+        if version == 4:
+            return glyphs.css_image(name, mark, glyph)
+        value, files = glyphs.css_files(name, mark, glyph, IMAGES)
+        if images is not None:
+            images.update(files)
+        return value
+
     for name in NAMES:
         color = getattr(design, name)
-        ink = _css_color(color if plain else _ink(color))
-        hidden = ink if icons == "always" else "transparent"
+        ink = color if plain else _ink(color)
+        hidden = ink if icons == "always" else None
 
         def add(selector, state, fill, mark):
             background = "transparent" if plain else _css_color(fill)
             edge = (f"inset 0 0 0 1px {_css_color(_shade(fill, 0.14))}"
                     if design.border and not plain else "none")
+            image = f"background-image: {picture(name, mark)}; " if own else ""
+            visible = _css_color(mark) if mark and not own else "transparent"
             rules.append(f"{selector}.{name}{state}{face} {{ background-color: {background}; "
-                         f"box-shadow: {edge}; color: {mark}; }}")
+                         f"{image}box-shadow: {edge}; color: {visible}; }}")
+            if own and name == "maximize" and mark and not scope:
+                rules.append(f".maximized {selector}.{name}{state}{face} "
+                             f"{{ background-image: {picture('restore', mark)}; }}")
 
         add(button, "", color, hidden)
         if design.inactive:
             gray = (0.7, 0.7, 0.72)
-            add(button, backdrop, gray, "transparent" if icons != "always"
-                else _css_color((0.6, 0.6, 0.62) if plain else _ink(gray)))
+            add(button, backdrop, gray, None if icons != "always"
+                else (0.6, 0.6, 0.62) if plain else _ink(gray))
         else:
             add(button, backdrop, color, hidden)
-        over = ink if icons != "never" else "transparent"
+        over = ink if icons != "never" else None
         for state in ("", backdrop):
             add(shown, state, color, over)
             pressed = _shade(color, 0.18)
-            add(button, f"{state}:hover:active", pressed,
-                _css_color(pressed) if plain else over)
+            add(button, f"{state}:hover:active", pressed, pressed if plain else over)
     return "\n".join(rules) + "\n"
 
 
@@ -203,6 +232,7 @@ def _unhook(folder):
             else:
                 main.unlink()
     (folder / CSS).unlink(missing_ok=True)
+    shutil.rmtree(folder / IMAGES, ignore_errors=True)
 
 
 def installed():
@@ -270,7 +300,13 @@ def apply(design, gsettings):
     for name, version in TOOLKITS.items():
         folder = config_home() / name
         folder.mkdir(parents=True, exist_ok=True)
-        (folder / CSS).write_text(css(design, version), encoding="utf-8")
+        images = {}
+        text = css(design, version, images=images)
+        shutil.rmtree(folder / IMAGES, ignore_errors=True)
+        for file, data in images.items():
+            (folder / IMAGES).mkdir(exist_ok=True)
+            (folder / IMAGES / file).write_bytes(data)
+        (folder / CSS).write_text(text, encoding="utf-8")
         _hook(folder)
     if has_flatpak():
         previous["flatpak"] = _flatpak_access(design.flatpak, previous.get("flatpak", []))

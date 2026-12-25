@@ -117,6 +117,9 @@ class ButtonPage(Adw.PreferencesPage):
         look.add(self._spin("Aralık", "gap", 0, 24))
         self.icons = self._combo("Simgeler", "icons", winbuttons.ICONS)
         look.add(self.icons)
+        shapes = self._combo("Simge şekli", "glyphs", winbuttons.GLYPHS)
+        shapes.set_subtitle("Atölye şekilleri her bilgisayarda aynı görünür")
+        look.add(shapes)
         self.border = self._switch("İnce kenar çizgisi", "", "border")
         look.add(self.border)
         look.add(self._switch("Arka planda gri", "Kullanılmayan pencerelerin düğmeleri solar",
