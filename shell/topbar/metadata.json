@@ -4,5 +4,5 @@
   "description": "Üst çubuktaki durum simgelerinin arasını istenen uzaklığa getirir.",
   "shell-version": ["46", "47", "48"],
   "settings-schema": "org.atolye.shell.topbar",
-  "version": 2
+  "version": 3
 }

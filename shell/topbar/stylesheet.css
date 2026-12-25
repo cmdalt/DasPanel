@@ -1,0 +1,9 @@
+/* Aralık sınıfları (atolye-gap-0 … atolye-gap-60) derlenirken eklenir: tools/build_shell.py */
+.atolye-status {
+    -natural-hpadding: 0 !important;
+    -minimum-hpadding: 0 !important;
+    border-left-width: 0 !important;
+    border-right-width: 0 !important;
+}
+.atolye-status StBoxLayout { spacing: 0 !important; }
+.atolye-status StIcon, .atolye-status StLabel { margin: 0 !important; }

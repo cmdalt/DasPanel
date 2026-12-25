@@ -3,10 +3,6 @@
 // düğmenin içinde, diğer eklentilerin simgeleri ayrı düğmelerdedir; GNOME ikisine farklı
 // boşluk verir. Burada boşluğun tamamı simgelerin iki yanına yarım yarım konur.
 
-import Gio from 'gi://Gio';
-import GLib from 'gi://GLib';
-import St from 'gi://St';
-
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';
 
@@ -15,25 +11,6 @@ const STATUS_CLASS = 'atolye-status';
 // düzeninin soldaki düğmeleri.
 const SKIPPED = ['dateMenu', 'activities', 'appMenu', 'atolye-mac-logo', 'atolye-mac-files'];
 
-function css(gap) {
-    const left = Math.floor(gap / 2);
-    const right = gap - left;
-    return `
-.${STATUS_CLASS} {
-    -natural-hpadding: 0 !important;
-    -minimum-hpadding: 0 !important;
-    border-left-width: 0 !important;
-    border-right-width: 0 !important;
-}
-.${STATUS_CLASS} StBoxLayout { spacing: 0 !important; }
-.${STATUS_CLASS} StIcon, .${STATUS_CLASS} StLabel {
-    margin: 0 !important;
-    padding: 0 ${right}px 0 ${left}px !important;
-}
-.${STATUS_CLASS} .power-status StLabel { padding-left: 0 !important; }
-`;
-}
-
 export default class AtolyeTopBar extends Extension {
     enable() {
         this._settings = this.getSettings();
@@ -41,10 +18,11 @@ export default class AtolyeTopBar extends Extension {
         this._marked = new Set();
         this._boxes = new Set();
         // Alttaki panel sonradan açılabilir ya da ekran değişince yeniden kurulabilir.
-        Main.extensionManager.connectObject('extension-state-changed',
-            () => this._followPanels(), this);
-        this._followPanels();
+        Main.extensionManager.connectObject(
+            'extension-state-changed', () => this._followPanels(),
+            'atolye-component-changed', () => this._followPanels(), this);
         this._apply();
+        this._followPanels();
     }
 
     disable() {
@@ -59,9 +37,10 @@ export default class AtolyeTopBar extends Extension {
         for (const button of this._marked) {
             button.disconnectObject(this);
             button.remove_style_class_name(STATUS_CLASS);
+            button.remove_style_class_name(this._gapClass);
         }
         this._marked = null;
-        this._unload();
+        this._gapClass = null;
     }
 
     // Atölye Panel (ya da Dash to Panel) panellerini kurunca haber verir.
@@ -93,29 +72,23 @@ export default class AtolyeTopBar extends Extension {
                 if (!button || SKIPPED.includes(name) || this._marked.has(button))
                     continue;
                 button.add_style_class_name(STATUS_CLASS);
+                button.add_style_class_name(this._gapClass);
                 button.connectObject('destroy', () => this._marked.delete(button), this);
                 this._marked.add(button);
             }
         }
     }
 
-    // Eski dosya, aynı değer yeniden yazılacak olsa bile önce kaldırılır.
+    // Stil dosyasını her değerde yeniden yüklemek bütün masaüstünü yeniden biçimlendirir ve
+    // ekranı kilitler. Bütün değerler stylesheet.css içinde hazırdır; yalnızca sınıf değişir.
     _apply() {
-        this._unload();
-        const gap = this._settings.get_int('icon-spacing');
-        const folder = GLib.build_filenamev([GLib.get_user_runtime_dir(), 'atolye']);
-        GLib.mkdir_with_parents(folder, 0o700);
-        const file = Gio.File.new_for_path(`${folder}/topbar-${gap}.css`);
-        file.replace_contents(css(gap), null, false, Gio.FileCreateFlags.NONE, null);
-        St.ThemeContext.get_for_stage(global.stage).get_theme().load_stylesheet(file);
-        this._file = file;
-    }
-
-    _unload() {
-        if (!this._file)
+        const old = this._gapClass;
+        this._gapClass = `atolye-gap-${this._settings.get_int('icon-spacing')}`;
+        if (this._gapClass === old)
             return;
-        St.ThemeContext.get_for_stage(global.stage).get_theme().unload_stylesheet(this._file);
-        this._file.delete(null);
-        this._file = null;
+        for (const button of this._marked) {
+            button.remove_style_class_name(old);
+            button.add_style_class_name(this._gapClass);
+        }
     }
 }

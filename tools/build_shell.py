@@ -14,7 +14,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from atolye.components import BLUR, COMPONENTS, OWN, PANEL  # noqa: E402
+from atolye.components import BLUR, COMPONENTS, OWN, PANEL, TOPBAR  # noqa: E402
 
 BLUR_STYLES = (
     "panel.css", "dash.css", "popup/base.css", "popup/light.css", "popup/dark.css",
@@ -178,6 +178,16 @@ def build_blur(output):
     finish(target, BLUR, 80, BLUR.original)
 
 
+def add_gaps(stylesheet, largest=60):
+    """Her aralık için bir sınıf. Boşluğun yarısı simgenin soluna, yarısı sağına konur."""
+    with stylesheet.open("a", encoding="utf-8") as css:
+        for gap in range(largest + 1):
+            name = f".atolye-gap-{gap}"
+            css.write(f"{name} StIcon, {name} StLabel "
+                      f"{{ padding: 0 {gap - gap // 2}px 0 {gap // 2}px !important; }}\n")
+        css.write(".atolye-status .power-status StLabel { padding-left: 0 !important; }\n")
+
+
 def main():
     if len(sys.argv) != 2:
         raise SystemExit(__doc__)
@@ -194,6 +204,7 @@ def main():
             shutil.copy(ROOT / "shell/guard.js", target)
         if component.schema:
             subprocess.run(("glib-compile-schemas", "--strict", target / "schemas"), check=True)
+    add_gaps(output / TOPBAR.uuid / "stylesheet.css")
 
 
 if __name__ == "__main__":

@@ -1,3 +1,11 @@
+atolye (0.9.1) unstable; urgency=medium
+
+  * Status icon gap: switch a prepared style class instead of reloading a
+    stylesheet, which restyled the whole desktop and froze it.
+  * Number rows write once a held button is released.
+
+ -- Atolye Developers <atolye@localhost>  Fri, 25 Dec 2026 05:15:00 +0000
+
 atolye (0.9.0) unstable; urgency=medium
 
   * New "Top panel" page: Mac layout for the top panel and the dock, and a

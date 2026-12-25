@@ -4,6 +4,8 @@ from gi.repository import Adw, Gdk, Gio, GLib, Gtk, Pango
 
 from .. import components, effects, settings, themes
 
+SETTLE = 250  # ms; basılı tutulan tuşun yineleme aralığından uzun
+
 ACCENTS = {
     "blue": ("Mavi", "#3584e4"), "teal": ("Turkuaz", "#2190a4"),
     "green": ("Yeşil", "#3a944a"), "yellow": ("Sarı", "#c88800"),
@@ -122,11 +124,11 @@ def _xkb(item, gsettings):
 
 
 def _spin(item, gsettings):
-    low, high, step, digits = item.range
-    row = Adw.SpinRow.new_with_range(low, high, step)
-    row.set_digits(digits)
-    gsettings.bind(item.key, row, "value", Gio.SettingsBindFlags.DEFAULT)
-    return row
+    kind = gsettings.get_value(item.key).get_type_string()
+
+    def write(value):
+        gsettings.set_value(item.key, GLib.Variant(kind, value if kind == "d" else int(value)))
+    return _number(item, gsettings, lambda: gsettings.get_value(item.key).unpack(), write)
 
 
 def _monitor_access(item, gsettings):
@@ -149,24 +151,60 @@ def _monitor_choice(item, gsettings):
 
 
 def _number(item, gsettings, read, write):
+    """İlk değişiklik hemen, tuş basılı tutulurken gelenler durunca tek seferde yazılır.
+
+    GNOME Shell bazı ayarlarda her değer için bütün masaüstünü yeniden biçimlendirir; art arda
+    gelen değerler birikirse ekran kilitlenir.
+    """
     low, high, step, digits = item.range
     row = Adw.SpinRow.new_with_range(low, high, step)
     row.set_digits(digits)
-    updating = False
+    updating = waiting = False  # waiting: satırdaki değer henüz yazılmadı
+    timer = 0
 
     def refresh():
         nonlocal updating
+        if waiting:
+            return
         updating = True
         row.set_value(read())
         updating = False
 
-    def changed(*_):
-        value = round(row.get_value(), digits) if digits else round(row.get_value())
-        if not updating and value != read():
+    def current():
+        return round(row.get_value(), digits) if digits else round(row.get_value())
+
+    def save():
+        nonlocal waiting
+        value, waiting = current(), False
+        if value != read():
             write(value)
+
+    def settled():
+        nonlocal timer
+        timer = 0
+        if waiting:
+            save()
+        return GLib.SOURCE_REMOVE
+
+    def changed(*_):
+        nonlocal timer, waiting
+        if updating:
+            return
+        if timer:
+            GLib.source_remove(timer)
+            waiting = current() != read()
+        else:
+            save()
+        timer = GLib.timeout_add(SETTLE, settled)
+
+    def flush(*_):
+        if timer:
+            GLib.source_remove(timer)
+            settled()
 
     _follow(row, gsettings, item.key, refresh)
     row.connect("notify::value", changed)
+    row.connect("unmap", flush)
     return row
 
 

@@ -246,6 +246,22 @@ class Ui(unittest.TestCase):
         panel.reset("appicon-margin")
         self.assertEqual(row.get_value(), 32)
 
+    def test_held_button_writes_twice(self):
+        gsettings = settings.get_settings(catalog.IFACE)
+        page = self.window.stack.get_child_by_name("appearance")
+        row = next(r for r in children(page) if isinstance(r, Adw.SpinRow)
+                   and r.get_title() == "İmleç boyutu")
+        written = []
+        handler = gsettings.connect("changed::cursor-size", lambda s, k: written.append(s.get_int(k)))
+        for value in (32, 40, 48, 56, 64):
+            row.set_value(value)
+        self.assertEqual(written, [32])
+        wait(lambda: len(written) == 2)
+        self.assertEqual((written, row.get_value()), ([32, 64], 64))
+        gsettings.disconnect(handler)
+        gsettings.reset("cursor-size")
+        self.assertEqual(row.get_value(), 24)
+
     def test_page_link(self):
         self.window.show_page("panel")
         page = self.window.stack.get_child_by_name("panel")
