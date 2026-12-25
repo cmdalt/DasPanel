@@ -35,3 +35,7 @@
 
 /* Wi-Fi düğmesinin menüsü */
 .atolye-mac-lock { icon-size: 12px; }
+
+/* Paneldeki kullanıcı fotoğrafı; boyutu koddan gelir. */
+.atolye-user-photo { border-radius: 999px; background-color: rgba(255,255,255,0.12); color: #ffffff; }
+.atolye-user-photo StIcon { padding: 4px; }

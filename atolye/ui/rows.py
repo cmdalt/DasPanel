@@ -2,7 +2,7 @@
 
 from gi.repository import Adw, Gdk, Gio, GLib, Gtk, Pango
 
-from .. import components, settings, themes
+from .. import components, settings, themes, userphoto
 
 SETTLE = 250  # ms; basılı tutulan tuşun yineleme aralığından uzun
 
@@ -349,6 +349,49 @@ def _buttons(item, gsettings):
     return row
 
 
+def _image_dialog(title):
+    images = Gtk.FileFilter(name="Resimler")
+    images.add_mime_type("image/*")
+    return Gtk.FileDialog(title=title, default_filter=images)
+
+
+def _photo(item, gsettings):
+    row = Adw.ActionRow()
+    avatar = Adw.Avatar(size=48, margin_top=6, margin_bottom=6)
+    remove = Gtk.Button(label="Kaldır", valign=Gtk.Align.CENTER, css_classes=["flat"])
+    button = Gtk.Button(label="Seç…", valign=Gtk.Align.CENTER)
+    row.add_prefix(avatar)
+    row.add_suffix(remove)
+    row.add_suffix(button)
+    row.set_activatable_widget(button)
+
+    def refresh():
+        name = gsettings.get_string(item.key)
+        file = userphoto.find(name)
+        try:
+            avatar.set_custom_image(Gdk.Texture.new_from_filename(str(file)) if file else None)
+        except GLib.Error:
+            avatar.set_custom_image(None)
+        remove.set_visible(bool(name))
+        row.set_subtitle("" if name else "Seçmezsen hesabının fotoğrafı kullanılır")
+
+    def finished(dialog, result):
+        try:
+            file = dialog.open_finish(result)
+        except GLib.Error:
+            return  # Kullanıcı vazgeçti
+        try:
+            gsettings.set_string(item.key, userphoto.store(file.get_path() or ""))
+        except ValueError as error:
+            row.set_subtitle(str(error))
+
+    _follow(row, gsettings, item.key, refresh)
+    button.connect("clicked", lambda *_: _image_dialog("Fotoğraf seç").open(
+        button.get_root(), None, finished))
+    remove.connect("clicked", lambda *_: gsettings.reset(item.key))
+    return row
+
+
 def _wallpaper(item, gsettings):
     row = Adw.ActionRow(subtitle_lines=1)
     button = Gtk.Button(label="Seç…", valign=Gtk.Align.CENTER)
@@ -369,10 +412,7 @@ def _wallpaper(item, gsettings):
         gsettings.set_string(item.key, file.get_uri())
 
     def choose(*_):
-        images = Gtk.FileFilter(name="Resimler")
-        images.add_mime_type("image/*")
-        dialog = Gtk.FileDialog(title=item.title, default_filter=images)
-        dialog.open(button.get_root(), None, finished)
+        _image_dialog(item.title).open(button.get_root(), None, finished)
 
     _follow(row, gsettings, item.key, refresh)
     button.connect("clicked", choose)
@@ -382,6 +422,7 @@ def _wallpaper(item, gsettings):
 _BUILDERS = {
     "switch": _switch, "choice": _choice, "theme": _theme, "caps": _caps, "xkb": _xkb, "spin": _spin,
     "font": _font, "accent": _accent, "buttons": _buttons, "wallpaper": _wallpaper,
+    "photo": _photo,
     "monitor-choice": _monitor_choice, "monitor-spin": _monitor_spin,
     "app-gap": _app_gap,
     "order": _order,

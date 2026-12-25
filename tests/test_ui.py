@@ -15,13 +15,13 @@ import gi  # noqa: E402
 try:
     gi.require_version("Gtk", "4.0")
     gi.require_version("Adw", "1")
-    from gi.repository import Adw, GLib, Gtk
+    from gi.repository import Adw, GdkPixbuf, GLib, Gtk
     READY = Gtk.init_check()
 except (ImportError, ValueError):
     READY = False
 
 if READY:
-    from atolye import catalog, components, cursor, gemset, profiles, settings, winbuttons
+    from atolye import catalog, components, cursor, gemset, profiles, settings, userphoto, winbuttons
     from atolye.ui import cursorpage, rows
     from atolye.ui.command import CommandDialog
     from atolye.ui.componentpage import ComponentPage
@@ -253,6 +253,36 @@ class Ui(unittest.TestCase):
         gsettings.disconnect(handler)
         gsettings.reset("cursor-size")
         self.assertEqual(row.get_value(), 24)
+
+    def test_user_photo(self):
+        if not settings.has_key(catalog.USER, "photo"):
+            self.skipTest("kullanıcı şeması derlenmemiş")
+        gsettings = settings.get_settings(catalog.USER)
+        page = self.window.stack.get_child_by_name("panel")
+        row = next(r for r in children(page) if isinstance(r, Adw.ActionRow)
+                   and r.get_title() == "Fotoğraf")
+        avatar = next(w for w in children(row) if isinstance(w, Adw.Avatar))
+        remove = next(b for b in children(row) if isinstance(b, Gtk.Button)
+                      and b.get_label() == "Kaldır")
+        with tempfile.TemporaryDirectory() as home, \
+                mock.patch.dict(os.environ, {"XDG_DATA_HOME": home}), \
+                mock.patch.object(userphoto, "ACCOUNT", Path(home)):
+            source = Path(home) / "dik.png"
+            image = GdkPixbuf.Pixbuf.new(GdkPixbuf.Colorspace.RGB, True, 8, 300, 500)
+            image.fill(0xff0000ff)
+            image.savev(str(source), "png", [], [])
+            name = userphoto.store(source)
+            stored = GdkPixbuf.Pixbuf.new_from_file(str(userphoto.find(name)))
+            self.assertEqual((stored.get_width(), stored.get_height()), (256, 256))
+            gsettings.set_string("photo", name)
+            self.assertIsNotNone(avatar.get_custom_image())
+            remove.emit("clicked")
+            self.assertEqual(gsettings.get_string("photo"), "")
+            self.assertIsNone(avatar.get_custom_image())
+            self.assertIsNone(userphoto.find("../dik.png"))
+            source.write_text("resim değil")
+            with self.assertRaises(ValueError):
+                userphoto.store(source)
 
     def test_status_order(self):
         if not settings.has_key(catalog.MAC_SCHEMA, "status-order"):

@@ -31,6 +31,8 @@ START = Component("start", "atolye-start@atolye.org", "Atölye Başlat Menüsü"
 
 COMPONENTS = (PANEL,)  # kendi sayfası ve ayarları olanlar
 OWN = (GESTURES, TOPBAR, MAC, START)  # kaynağı shell/ altında olanlar
+USER_SCHEMA = "org.atolye.shell.user"  # kullanıcı fotoğrafı ve başlat menüsünün üst satırı
+WITH_USER = (MAC, START)  # shell/user ikisine de kopyalanır
 UUIDS = frozenset(c.uuid for c in (*COMPONENTS, *OWN))
 
 
@@ -44,6 +46,8 @@ def directory():
 
 def schema_dir(schema_id):
     """Şema bir bileşene aitse derlenmiş şemaların dizini, değilse None."""
+    if schema_id == USER_SCHEMA:
+        schema_id = START.schema
     for component in (*COMPONENTS, *OWN):
         if component.schema and (schema_id == component.schema or schema_id.startswith(component.schema + ".")):
             path = directory() / component.uuid / "schemas"

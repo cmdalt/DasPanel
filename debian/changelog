@@ -1,3 +1,12 @@
+atolye (0.13.0) unstable; urgency=medium
+
+  * The start button on the panel shows the user's photo. Choose the photo
+    and its size in the new "Kullanıcı" section of the Panel page.
+  * The start menu has one top row: user, search, settings and power. Each
+    can be hidden and reordered. Lock moved into the power menu.
+
+ -- Atolye Developers <atolye@localhost>  Fri, 25 Dec 2026 15:55:00 +0000
+
 atolye (0.12.0) unstable; urgency=medium
 
   * New start menu layout: four columns of large pinned apps, the last four

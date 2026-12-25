@@ -16,6 +16,7 @@ import {InjectionManager} from 'resource:///org/gnome/shell/extensions/extension
 import {ExtensionState} from 'resource:///org/gnome/shell/misc/extensionUtils.js';
 
 import {GuardedExtension} from './guard.js';
+import {USER_SCHEMA, UserPhoto} from './user.js';
 
 // Atölye'nin içindekiler ve aynı işi yapan ayrı eklentiler.
 const START_UUIDS = ['atolye-start@atolye.org', 'atolye-baslat@atolye.org'];
@@ -106,15 +107,26 @@ function refillOnOpen(menu, fill) {
 // Üst çubuk
 
 class TopBar {
-    constructor(settings) {
+    constructor(settings, user) {
         this._settings = settings;
+        this._user = user;
         this._written = new Set();
         const panel = Main.panel;
         panel.add_style_class_name('atolye-mac-bar');
 
-        this._addButton(LOGO, 0, 'left', 'Başlat', new St.Icon({
-            icon_name: 'view-app-grid-symbolic', style_class: 'atolye-mac-logo',
-        }), () => this._openStart());
+        const start = new St.Bin({y_align: Clutter.ActorAlign.CENTER});
+        this._addButton(LOGO, 0, 'left', 'Başlat', start, () => this._openStart());
+        this._fillStart(start);
+        user.connectObject('changed::photo-on-panel', () => this._fillStart(start),
+            'changed::panel-photo-size', () => this._fitPhoto(), start);
+        // Boy, yerleşim bitmeden değiştirilemez.
+        panel.connectObject('notify::allocation', () => {
+            this._fitId ||= GLib.idle_add(GLib.PRIORITY_DEFAULT, () => {
+                this._fitId = 0;
+                this._fitPhoto();
+                return GLib.SOURCE_REMOVE;
+            });
+        }, this);
         this._addMenu(FILES, 1, 'Files', menu => this._fillFiles(menu));
 
         this.arrange();
@@ -137,6 +149,25 @@ class TopBar {
             box.connectObject('child-added', (_box, child) => this._quieten(child), this);
             box.get_children().forEach(child => this._quieten(child));
         }
+    }
+
+    // Başlat düğmesinde kullanıcının fotoğrafı ya da dokuz nokta durur.
+    _fillStart(start) {
+        start.child?.destroy();
+        this._photo = this._user.get_boolean('photo-on-panel')
+            ? new UserPhoto(this._user, 'atolye-user-photo', 24) : null;
+        start.child = this._photo?.actor ?? new St.Icon({
+            icon_name: 'view-app-grid-symbolic', style_class: 'atolye-mac-logo',
+        });
+        this._fitPhoto();
+    }
+
+    // Fotoğraf panelden taşmaz ve paneli kalınlaştırmaz.
+    _fitPhoto() {
+        const scale = St.ThemeContext.get_for_stage(global.stage).scale_factor;
+        // height, yerleşim beklerken tek panelin değil GNOME çubuğunun boyunu verir.
+        const room = Math.floor(Main.panel.get_allocation_box().get_height() / scale) - 6;
+        this._photo?.setSize(Math.max(16, Math.min(this._user.get_int('panel-photo-size'), room)));
     }
 
     // Çubukta üzerine gelince vurgu yoktur. Düğme yine de her geçişte stilini değiştirip
@@ -281,6 +312,9 @@ class TopBar {
     }
 
     destroy() {
+        if (this._fitId)
+            GLib.source_remove(this._fitId);
+        this._photo = null;
         this._settings.disconnectObject(this);
         Main.overview.disconnectObject(this);
         Main.panel.disconnectObject(this);
@@ -745,7 +779,7 @@ class DockExtras {
 export default class AtolyeMacExtension extends GuardedExtension {
     _startComponent() {
         const settings = this.getSettings('org.gnome.shell.extensions.atolye-mac');
-        this._topBar = new TopBar(settings);
+        this._topBar = new TopBar(settings, this.getSettings(USER_SCHEMA));
         this._statusButtons = new StatusButtons(this.path, settings);
         this._extras = [];
         this._panelWatchId = Main.extensionManager.connect('extension-state-changed',

@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Atölye Panel'in uygulama düğmesine Windows tarzı bir başlat menüsü bağlar.
 
-import AccountsService from 'gi://AccountsService';
 import Clutter from 'gi://Clutter';
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
@@ -15,10 +14,10 @@ import * as BoxPointer from 'resource:///org/gnome/shell/ui/boxpointer.js';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import * as PopupMenu from 'resource:///org/gnome/shell/ui/popupMenu.js';
 import * as SystemActions from 'resource:///org/gnome/shell/misc/systemActions.js';
-import {Avatar} from 'resource:///org/gnome/shell/ui/userWidget.js';
 import {ensureActorVisibleInScrollView} from 'resource:///org/gnome/shell/misc/animationUtils.js';
 
 import {GuardedExtension} from './guard.js';
+import {USER_SCHEMA, UserPhoto} from './user.js';
 
 const COLUMNS = 4;
 const MAX_RESULTS = 12;
@@ -28,8 +27,8 @@ const MAX_DOCUMENTS = 4;
 const ROW_HEIGHT = 104;
 const DOCUMENT_HEIGHT = 38;
 const DOCUMENTS_TITLE_HEIGHT = 44;
-// Menünün listeler dışında kalan bölümü: arama, başlık, alt satır ve boşluklar
-const CHROME_HEIGHT = 212;
+// Menünün listeler dışında kalan bölümü: üst satır, başlık ve boşluklar
+const CHROME_HEIGHT = 160;
 // Panelin kendi tutma bayrakları 1, 2 ve 4; bizimki onlarla çakışmasın.
 const HOLD_START_MENU = 8;
 // Atölye Mac Stili açıksa menü dock yerine üst çubuktaki bu düğmeden açılır.
@@ -109,9 +108,10 @@ class RecentDocuments {
 }
 
 class StartMenu {
-    constructor(panel, settings, recent) {
+    constructor(panel, settings, user, recent) {
         this._panel = panel;
         this._settings = settings;
+        this._user = user;
         this._recent = recent;
         this._appSystem = Shell.AppSystem.get_default();
         this._results = [];
@@ -161,7 +161,8 @@ class StartMenu {
         const area = Main.layoutManager.getWorkAreaForMonitor(this._panel.monitor.index);
         const scale = St.ThemeContext.get_for_stage(global.stage).scale_factor;
         this._room = Math.floor(area.height / scale) - CHROME_HEIGHT;
-        this._lock.visible = SystemActions.getDefault().can_lock_screen;
+        SystemActions.getDefault().forceUpdate();
+        this._arrangeTopRow();
         this._entry.set_text('');
         this._showPage('pinned');
         this._reloadDocuments();
@@ -186,7 +187,7 @@ class StartMenu {
             this.menu.setSourceAlignment(this.button.mapped ? 0.5 : 0);
             this.menu._boxPointer.setPosition(this.button.mapped ? this.button : this._panel, 0);
         }
-        this._entry.grab_key_focus();
+        (this._entry.visible ? this._entry : this.menu.actor).grab_key_focus();
     }
 
     _topBarButton() {
@@ -222,7 +223,7 @@ class StartMenu {
         });
         this._entry.clutter_text.connect('text-changed', () => this._onSearchChanged());
         this._entry.clutter_text.connect('activate', () => this._results[0]?.());
-        root.add_child(this._entry);
+        root.add_child(this._buildTopRow());
 
         const header = new St.BoxLayout({style_class: 'baslat-header'});
         this._title = new St.Label({
@@ -248,9 +249,9 @@ class StartMenu {
         root.add_child(this._scroll);
         this._documents = vertical({style_class: 'baslat-documents'});
         root.add_child(this._documents);
-        root.add_child(this._buildFooter());
 
-        // Bir kutucuk odaktayken yazmaya başlanırsa harf aramaya gider.
+        // Bir kutucuk odaktayken yazmaya başlanırsa harf aramaya gider. Arama kapatılmış
+        // olsa da o an görünür.
         this.menu.actor.connect('key-press-event', (_actor, event) => {
             const char = event.get_key_unicode();
             const modifiers = event.get_state() &
@@ -258,6 +259,8 @@ class StartMenu {
             if (modifiers || !char || !/[\p{L}\p{N}]/u.test(char) ||
                 this._entry.contains(global.stage.get_key_focus()))
                 return Clutter.EVENT_PROPAGATE;
+            this._entry.show();
+            this._space.hide();
             this._entry.grab_key_focus();
             this._entry.clutter_text.set_text(this._entry.get_text() + char);
             this._entry.clutter_text.set_cursor_position(-1);
@@ -265,53 +268,73 @@ class StartMenu {
         });
     }
 
-    _buildFooter() {
-        const footer = new St.BoxLayout({style_class: 'baslat-footer'});
+    // Kullanıcı, arama, ayarlar, kilit ve kapatma. Sırası ve hangilerinin duracağı ayarlanır.
+    _buildTopRow() {
+        this._top = new St.BoxLayout({style_class: 'baslat-top'});
 
-        const user = AccountsService.UserManager.get_default().get_user(GLib.get_user_name());
-        const avatar = new Avatar(user, {styleClass: 'baslat-avatar', iconSize: 32});
+        const photo = new UserPhoto(this._user, 'baslat-avatar', 36);
         const name = new St.Label({y_align: Clutter.ActorAlign.CENTER, style_class: 'baslat-user-name'});
         name.clutter_text.ellipsize = Pango.EllipsizeMode.END;
-        const sync = () => {
-            avatar.update();
-            name.text = (user.is_loaded && user.get_real_name()) || GLib.get_user_name();
-        };
-        user.connectObject('notify::is-loaded', sync, 'changed', sync, name);
-        sync();
-
+        this._user.bind('show-name', name, 'visible', Gio.SettingsBindFlags.GET);
         const userBox = new St.BoxLayout({style_class: 'baslat-user-box'});
-        userBox.add_child(avatar);
+        userBox.add_child(photo.actor);
         userBox.add_child(name);
-        const userButton = new St.Button({
+        const user = new St.Button({
             style_class: 'baslat-user', can_focus: true, child: userBox,
+            y_align: Clutter.ActorAlign.CENTER,
         });
-        userButton.connect('clicked', () => this._launchId('gnome-users-panel.desktop'));
-        footer.add_child(userButton);
-        footer.add_child(new St.Widget({x_expand: true}));
+        photo.connectName(name, () => {
+            name.text = photo.name;
+            user.accessible_name = photo.name;
+        });
+        user.connect('clicked', () => this._launchId('gnome-users-panel.desktop'));
 
-        const add = (icon, label, callback, text = null) => {
-            const box = new St.BoxLayout({style_class: 'baslat-icon-box'});
-            box.add_child(new St.Icon({icon_name: icon}));
-            if (text)
-                box.add_child(new St.Label({text, y_align: Clutter.ActorAlign.CENTER}));
-            const button = new St.Button({
+        const button = (icon, label, callback) => {
+            const actor = new St.Button({
                 style_class: 'baslat-icon-button',
                 can_focus: true,
                 accessible_name: label,
-                child: box,
+                y_align: Clutter.ActorAlign.CENTER,
+                child: new St.Icon({icon_name: icon}),
             });
-            button.connect('clicked', () => callback(button));
-            footer.add_child(button);
-            return button;
+            actor.connect('clicked', () => callback(actor));
+            return actor;
         };
-        add('emblem-system-symbolic', 'Ayarlar', () => this._launchId('org.gnome.Settings.desktop'));
-        this._lock = add('system-lock-screen-symbolic', 'Kilitle', () => {
-            this.menu.close(BoxPointer.PopupAnimation.NONE);
-            SystemActions.getDefault().activateLockScreen();
-        });
-        add('system-shutdown-symbolic', 'Kapat ya da yeniden başlat',
-            button => this._openPowerMenu(button), 'Kapat/Yeniden Başlat');
-        return footer;
+        this._topItems = {
+            user,
+            search: this._entry,
+            settings: button('emblem-system-symbolic', 'Ayarlar',
+                () => this._launchId('org.gnome.Settings.desktop')),
+            lock: button('system-lock-screen-symbolic', 'Kilitle', () => this._lockScreen()),
+            power: button('system-shutdown-symbolic', 'Kapat ya da yeniden başlat',
+                actor => this._openPowerMenu(actor)),
+        };
+        Object.values(this._topItems).forEach(actor => this._top.add_child(actor));
+        // Arama kapalıyken diğerleri onun iki yanında durmaya devam eder.
+        this._space = new St.Widget({x_expand: true});
+        this._top.add_child(this._space);
+        this._user.connectObject('changed', () => this._arrangeTopRow(), this._top);
+        this._arrangeTopRow();
+        return this._top;
+    }
+
+    _arrangeTopRow() {
+        const names = Object.keys(this._topItems);
+        const saved = this._user.get_strv('menu-order').filter(name => names.includes(name));
+        for (const name of new Set([...saved, ...names])) {
+            const actor = this._topItems[name];
+            actor.visible = this._user.get_boolean(`show-${name}`) &&
+                (name !== 'lock' || SystemActions.getDefault().can_lock_screen);
+            this._top.set_child_above_sibling(actor, null);
+            if (actor === this._entry)
+                this._top.set_child_above_sibling(this._space, null);
+        }
+        this._space.visible = !this._entry.visible;
+    }
+
+    _lockScreen() {
+        this.menu.close(BoxPointer.PopupAnimation.NONE);
+        SystemActions.getDefault().activateLockScreen();
     }
 
     _clear() {
@@ -612,7 +635,7 @@ class StartMenu {
     _openPowerMenu(source) {
         const actions = SystemActions.getDefault();
         actions.forceUpdate();
-        this._openSubMenu(source, St.Side.BOTTOM, menu => {
+        this._openSubMenu(source, St.Side.TOP, menu => {
             const add = (label, allowed, activate) => {
                 if (!allowed)
                     return;
@@ -621,6 +644,7 @@ class StartMenu {
                     activate();
                 });
             };
+            add('Kilitle', actions.can_lock_screen, () => actions.activateLockScreen());
             add('Uyku', actions.can_suspend, () => actions.activateSuspend());
             add('Oturumu kapat', actions.can_logout, () => actions.activateLogout());
             add('Yeniden başlat', actions.can_restart, () => actions.activateRestart());
@@ -649,6 +673,7 @@ class StartMenu {
 export default class AtolyeBaslatExtension extends GuardedExtension {
     _startComponent() {
         this._settings = this.getSettings();
+        this._user = this.getSettings(USER_SCHEMA);
         this._a11ySettings = new Gio.Settings({schema_id: 'org.gnome.desktop.a11y.keyboard'});
         this._menus = [];
         this._recent = new RecentDocuments();
@@ -669,6 +694,7 @@ export default class AtolyeBaslatExtension extends GuardedExtension {
         this._recent.destroy();
         this._recent = null;
         this._settings = null;
+        this._user = null;
         this._a11ySettings = null;
     }
 
@@ -743,7 +769,7 @@ export default class AtolyeBaslatExtension extends GuardedExtension {
         this._destroyMenus();
         this._menus = (this._source.panels ?? [])
             .filter(panel => panel.showAppsIconWrapper)
-            .map(panel => new StartMenu(panel, this._settings, this._recent));
+            .map(panel => new StartMenu(panel, this._settings, this._user, this._recent));
     }
 
     _detach() {

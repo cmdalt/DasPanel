@@ -8,7 +8,7 @@ Sistemdeki GNOME sürümünde bulunmayan anahtarlar arayüzde gösterilmez.
 from dataclasses import dataclass
 
 from .components import GESTURES, MAC, PANEL as PANEL_COMPONENT, START, \
-    TOPBAR
+    TOPBAR, USER_SCHEMA
 
 IFACE = "org.gnome.desktop.interface"
 WM = "org.gnome.desktop.wm.preferences"
@@ -23,12 +23,13 @@ PANEL = PANEL_COMPONENT.schema
 TOPBAR_SCHEMA = TOPBAR.schema
 MAC_SCHEMA = MAC.schema
 START_SCHEMA = START.schema
+USER = USER_SCHEMA
 
 
 @dataclass(frozen=True)
 class Item:
     kind: str  # switch, choice, spin, font, theme, accent, buttons, caps, xkb, wallpaper,
-    # monitor-choice, monitor-spin, app-gap, order
+    # photo, monitor-choice, monitor-spin, app-gap, order
     schema: str
     key: str
     title: str
@@ -240,10 +241,30 @@ COMPONENT_PAGES = (
                 ("left", "Solda"), ("center", "Ortada"), ("right", "Sağda"),
             ), panels="merged"),
             Item("order", MAC_SCHEMA, "group-order", "Grubun sırası", "Soldan sağa", choices=(
-                ("start", "Başlat düğmesi"), ("files", "Files menüsü"), ("apps", "Uygulamalar"),
+                ("start", "Kullanıcı (başlat düğmesi)"), ("files", "Files menüsü"), ("apps", "Uygulamalar"),
                 ("extras", "İndirilenler ve çöp kutusu"),
             ), panels="merged"),
         ), "Tek panelde bunlar yan yana, tek grup olarak durur. Sıra, Mac düzeni açıkken geçerlidir."),
+        Group("Kullanıcı", (
+            Item("photo", USER, "photo", "Fotoğraf"),
+            switch(USER, "photo-on-panel", "Panelde fotoğrafı göster",
+                   "Tıklayınca başlat menüsü açılır. Kapalıyken yerinde dokuz nokta durur"),
+            Item("spin", USER, "panel-photo-size", "Paneldeki boyutu (piksel)",
+                 "Panele sığmazsa küçülür", range=(16, 96, 2, 0)),
+            switch(USER, "show-user", "Menüde fotoğraf"),
+            switch(USER, "show-name", "Menüde ad", "Fotoğrafın yanında durur"),
+            switch(USER, "show-search", "Menüde arama",
+                   "Kapalıyken de yazmaya başlayınca görünür"),
+            switch(USER, "show-settings", "Menüde ayarlar düğmesi"),
+            switch(USER, "show-power", "Menüde kapatma düğmesi",
+                   "Kilitle, uyku, oturumu kapat, yeniden başlat ve kapat"),
+            switch(USER, "show-lock", "Menüde ayrı kilitleme düğmesi"),
+            Item("order", USER, "menu-order", "Menüdeki sıra", "Soldan sağa", choices=(
+                ("user", "Kullanıcı"), ("search", "Arama"), ("settings", "Ayarlar"),
+                ("lock", "Kilitleme"), ("power", "Kapatma"),
+            )),
+        ), "Fotoğraf yalnızca panelde ve başlat menüsünde kullanılır, "
+           "giriş ekranındaki hesap fotoğrafın değişmez."),
         Group("Düğmeler", (
             Item("spin", MAC_SCHEMA, "bar-height", "Üst panelin kalınlığı (piksel)",
                  range=(24, 64, 1, 0), panels="split"),
@@ -251,7 +272,7 @@ COMPONENT_PAGES = (
                    panels="split"),
             Item("spin", MAC_SCHEMA, "bar-opacity", "Üst panelin opaklığı",
                  "0 tamamen saydam, 1 tamamen dolu", range=(0, 1, 0.05, 2), panels="split"),
-            switch(MAC_SCHEMA, "show-start", "Başlat düğmesi"),
+            switch(MAC_SCHEMA, "show-start", "Kullanıcı (başlat düğmesi)"),
             switch(MAC_SCHEMA, "show-files", "Files menüsü"),
             switch(MAC_SCHEMA, "show-clock", "Tarih ve saat"),
             switch(MAC_SCHEMA, "show-wifi", "Wi-Fi düğmesi"),

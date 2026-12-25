@@ -14,7 +14,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from atolye.components import COMPONENTS, OWN, PANEL, TOPBAR  # noqa: E402
+from atolye.components import COMPONENTS, OWN, PANEL, TOPBAR, USER_SCHEMA, WITH_USER  # noqa: E402
 
 def replace(path, old, new):
     """Metni tam bir kez değiştirir. Özgün kod değiştiyse derleme durur."""
@@ -251,6 +251,9 @@ def main():
         shutil.copytree(ROOT / "shell" / component.name, target)
         if component.original:
             shutil.copy(ROOT / "shell/guard.js", target)
+        if component in WITH_USER:
+            shutil.copy(ROOT / "shell/user/user.js", target)
+            shutil.copy(ROOT / f"shell/user/{USER_SCHEMA}.gschema.xml", target / "schemas")
         if component.schema:
             subprocess.run(("glib-compile-schemas", "--strict", target / "schemas"), check=True)
     add_gaps(output / TOPBAR.uuid / "stylesheet.css")
