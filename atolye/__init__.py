@@ -1,4 +1,4 @@
 """Atölye: Debian için GNOME özelleştirme ve geliştirme yardımcısı."""
 
 APP_ID = "org.atolye.Atolye"
-VERSION = "0.8.3"
+VERSION = "0.8.4"

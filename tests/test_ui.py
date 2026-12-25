@@ -21,8 +21,8 @@ except (ImportError, ValueError):
     READY = False
 
 if READY:
-    from atolye import catalog, components, cursor, effects, profiles, settings, winbuttons
-    from atolye.ui import rows
+    from atolye import catalog, components, cursor, effects, gemset, profiles, settings, winbuttons
+    from atolye.ui import cursorpage, rows
     from atolye.ui.command import CommandDialog
     from atolye.ui.componentpage import ComponentPage
     from atolye.ui.window import Window
@@ -247,6 +247,24 @@ class Ui(unittest.TestCase):
         self.assertEqual(page.gsettings.get_string("cursor-theme"), "Eski")
         self.assertFalse(page.back.get_visible())
         page.gsettings.reset("cursor-theme")
+
+    def test_cursor_set(self):
+        page = self.window.stack.get_child_by_name("cursor")
+        page.shapes["drop"][0].set_active(True)
+        page._change("color", (1.0, 0.5, 0.0))
+        self.assertTrue(wait(lambda: not page.pending))
+        self.assertFalse(page.set_group.get_visible())
+        page.shapes["gem"][0].set_active(True)
+        self.assertTrue(wait(lambda: not page.pending))
+        self.assertTrue(page.set_group.get_visible())
+        self.assertEqual(sorted(cursorpage.SET), sorted(gemset.CURSORS.keys() | {"wait", "progress"}))
+        for got, expected in zip(page.design.color, gemset.LOOK["color"]):
+            self.assertAlmostEqual(got, expected, 2)
+        self.assertAlmostEqual(page.design.outline_width, 1.3)
+        page.shapes["drop"][0].set_active(True)
+        self.assertTrue(wait(lambda: not page.pending))
+        self.assertAlmostEqual(page.design.color[1], 0.5, 2)
+        self.assertEqual(page.design.outline_width, 0)
 
     def test_button_page(self):
         page = self.window.stack.get_child_by_name("buttons")

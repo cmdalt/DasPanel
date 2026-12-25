@@ -44,14 +44,19 @@ def spin_row(title, value, low, high, step, changed, digits=0):
     return row
 
 
-def color_row(title, rgb, changed):
+def _rgba(rgb):
     rgba = Gdk.RGBA()
     rgba.red, rgba.green, rgba.blue = rgb
     rgba.alpha = 1
-    button = Gtk.ColorDialogButton(dialog=Gtk.ColorDialog(with_alpha=False), rgba=rgba,
+    return rgba
+
+
+def color_row(title, rgb, changed):
+    button = Gtk.ColorDialogButton(dialog=Gtk.ColorDialog(with_alpha=False), rgba=_rgba(rgb),
                                    valign=Gtk.Align.CENTER)
     button.connect("notify::rgba", lambda b, _p: changed(
         (b.get_rgba().red, b.get_rgba().green, b.get_rgba().blue)))
     row = Adw.ActionRow(title=title)
     row.add_suffix(button)
+    row.set_color = lambda color: button.set_rgba(_rgba(color))
     return row

@@ -8,7 +8,7 @@ from dataclasses import replace
 from pathlib import Path
 from unittest import mock
 
-from atolye import cursor, themes
+from atolye import cursor, gemset, themes
 
 
 def parse(path):
@@ -118,7 +118,28 @@ class CursorTheme(unittest.TestCase):
             base, replace(base, color=(0.0, 0.0, 0.0)), replace(base, outline_width=1.0),
             replace(base, relief=False), replace(base, shadow=False), replace(base, roundness=0),
             *(replace(base, shape=shape) for shape, _ in cursor.SHAPES[1:]))}
-        self.assertEqual(len(images), 12)
+        self.assertEqual(len(images), 13)
+
+    def test_gem_set(self):
+        design = cursor.Design(shape="gem", size=32, **gemset.LOOK)
+        target = cursor.export(design, cursor.THEMES[0]) / "cursors"
+        plain = cursor.files(cursor.Design())
+        gem = cursor.files(design)
+        names = [name for entry in gem.items() for name in (entry[0], *entry[1])]
+        self.assertEqual(len(names), len(set(names)))
+        # Diğer şekillerde olan her ad sette de bulunmalı.
+        self.assertLessEqual({n for e in plain.items() for n in (e[0], *e[1])}, set(names))
+        for name in names:
+            self.assertTrue((target / name).is_file(), name)
+        for side in ("n", "s", "e", "w", "ne", "nw", "se", "sw"):
+            self.assertFalse((target / f"{side}-resize").is_symlink())
+        self.assertEqual(len({(target / name).read_bytes() for name in gem}), len(gem))
+        for name in gem:
+            surface, _spot = cursor.draw(design, name, 64)
+            data, stride = bytes(surface.get_data()), surface.get_stride()
+            edge = [data[y * stride + x * 4 + 3] for i in range(64)
+                    for x, y in ((0, i), (63, i), (i, 0), (i, 63))]
+            self.assertLess(max(edge), 100, name)
 
     def test_saved_design_survives_damage(self):
         design = cursor.Design(shape="drop", color=(1.0, 0.5, 0.0), relief=False, size=72)

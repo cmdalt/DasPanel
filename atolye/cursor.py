@@ -15,7 +15,9 @@ from pathlib import Path
 
 import cairo
 
+from . import gemset
 from .design import data_home, read, write
+from .strokes import UNIT, arc, corner, disc, line, mask, mix, poly, shrink, turned
 
 SHAPES = (
     ("soft", "Yumuşak ok"),
@@ -25,6 +27,7 @@ SHAPES = (
     ("drop", "Damla"),
     ("dot", "Daire"),
     ("ring", "Halka"),
+    ("gem", "Kristal set"),
 )
 # Aynı adlı tema yeniden yüklenmediği için her uygulamada öteki ad kullanılır.
 THEMES = ("Atolye-imlec-1", "Atolye-imlec-2")
@@ -33,7 +36,6 @@ STORE = "imlec.json"
 PREVIOUS = "imlec-onceki.json"
 MIN_SIZE, MAX_SIZE = 16, 128
 FRAMES, FRAME_MS = 16, 60
-UNIT = 32
 
 
 class CursorError(Exception):
@@ -66,76 +68,6 @@ def save(design):
     write(design, STORE)
 
 
-# Biçimler. Her parça bir çizim işlevi ve değerleridir; grow kenar çizgisi payıdır.
-
-def _corner(points, index, radius):
-    """Köşenin yayını verir: başlangıç, bitiş, merkez, yarıçap, en uç nokta."""
-    x, y = points[index]
-    vectors = []
-    for px, py in (points[index - 1], points[(index + 1) % len(points)]):
-        length = math.hypot(px - x, py - y)
-        vectors.append(((px - x) / length, (py - y) / length, length))
-    (ax, ay, alen), (bx, by, blen) = vectors
-    half = math.acos(max(-1.0, min(1.0, ax * bx + ay * by))) / 2
-    radius = min(radius, min(alen, blen) * 0.48 * math.tan(half))
-    run, reach = radius / math.tan(half), radius / math.sin(half)
-    mx, my = ax + bx, ay + by
-    norm = math.hypot(mx, my) or 1.0
-    mx, my = mx / norm, my / norm
-    return ((x + ax * run, y + ay * run), (x + bx * run, y + by * run),
-            (x + mx * reach, y + my * reach), radius,
-            (x + mx * (reach - radius), y + my * (reach - radius)))
-
-
-def poly(points, radii):
-    def draw(ctx, grow):
-        ctx.new_path()
-        for index, radius in enumerate(radii):
-            start, end, (cx, cy), r, _tip = _corner(points, index, radius)
-            ctx.line_to(*start)
-            first = math.atan2(start[1] - cy, start[0] - cx)
-            last = math.atan2(end[1] - cy, end[0] - cx)
-            if r > 0.01:
-                turn = (last - first + math.pi) % (2 * math.pi) - math.pi
-                (ctx.arc if turn > 0 else ctx.arc_negative)(cx, cy, r, first, last)
-        ctx.close_path()
-        ctx.fill_preserve()
-        _stroke(ctx, 2 * grow)
-    return draw
-
-
-def line(points, width):
-    def draw(ctx, grow):
-        ctx.new_path()
-        for point in points:
-            ctx.line_to(*point)
-        _stroke(ctx, width + 2 * grow)
-    return draw
-
-
-def disc(x, y, radius):
-    def draw(ctx, grow):
-        ctx.new_path()
-        ctx.arc(x, y, radius + grow, 0, 2 * math.pi)
-        ctx.fill()
-    return draw
-
-
-def arc(x, y, radius, width, start=0.0, end=2 * math.pi):
-    def draw(ctx, grow):
-        ctx.new_path()
-        ctx.arc(x, y, radius, start, end)
-        _stroke(ctx, width + 2 * grow)
-    return draw
-
-
-def _stroke(ctx, width):
-    if width > 0:
-        ctx.set_line_width(width)
-        ctx.stroke()
-    ctx.new_path()
-
-
 ARROWS = {  # köşeler ve en büyük yuvarlaklık yarıçapları; ilk köşe uçtur
     "soft": (((2, 1.5), (29.5, 16.2), (15.5, 19.6), (7.2, 31)), (2.6, 3.4, 9, 3.2)),
     "classic": (((5, 1.5), (23.5, 19.8), (15.6, 20.4), (19.4, 28.4), (14.8, 30.4), (11, 22.4),
@@ -150,7 +82,7 @@ def pointer_shape(design):
     if design.shape in ARROWS:
         points, radii = ARROWS[design.shape]
         radii = [r * design.roundness / 100 for r in radii]
-        return [poly(points, radii)], _corner(points, 0, radii[0])[4]
+        return [poly(points, radii)], corner(points, 0, radii[0])[4]
     if design.shape == "drop":
         # Uçtan çıkan iki teğet daireyle birleşir.
         cx, cy, r, tip = 17.5, 17.5, 9.5, (3, 3)
@@ -160,16 +92,10 @@ def pointer_shape(design):
                  for s in (spread, -spread)]
         points = (tip, sides[0], (cx, cy), sides[1])
         radii = (2.4 * design.roundness / 100, 0, 0, 0)
-        return [poly(points, radii), disc(cx, cy, r)], _corner(points, 0, radii[0])[4]
+        return [poly(points, radii), disc(cx, cy, r)], corner(points, 0, radii[0])[4]
     if design.shape == "dot":
         return [disc(16, 16, 9)], (16, 16)
     return [arc(16, 16, 9, 3.4), disc(16, 16, 1.7)], (16, 16)
-
-
-def _turned(points, degrees):
-    c, s = math.cos(math.radians(degrees)), math.sin(math.radians(degrees))
-    return [(16 + (x - 16) * c - (y - 16) * s, 16 + (x - 16) * s + (y - 16) * c)
-            for x, y in points]
 
 
 def _arrows(design, *angles, bar=False):
@@ -177,11 +103,11 @@ def _arrows(design, *angles, bar=False):
     round_ = design.roundness / 100
     parts = []
     for angle in angles:
-        parts.append(poly(_turned(((29.5, 16), (22, 23), (22, 9)), angle),
+        parts.append(poly(turned(((29.5, 16), (22, 23), (22, 9)), angle),
                           [r * round_ for r in (1.4, 1.8, 1.8)]))
-        parts.append(line(_turned(((19.5 if bar else 16, 16), (23, 16)), angle), 3.4))
+        parts.append(line(turned(((19.5 if bar else 16, 16), (23, 16)), angle), 3.4))
     if bar:
-        parts.append(line(_turned(((16, 6), (16, 26)), angles[0]), 2.8))
+        parts.append(line(turned(((16, 6), (16, 26)), angles[0]), 2.8))
     return parts
 
 
@@ -199,24 +125,6 @@ def _hand(tops, thumb):
 
 # Boyama
 
-def _fit(design):
-    """Kenar çizgisi ve gölge kareden taşmasın diye uygulanan küçültme."""
-    return 0.97 - design.outline_width / 18
-
-
-def _mask(parts, px, grow=0.0, fit=1.0):
-    surface = cairo.ImageSurface(cairo.FORMAT_A8, px, px)
-    ctx = cairo.Context(surface)
-    ctx.scale(px / UNIT, px / UNIT)
-    ctx.translate(UNIT / 2 * (1 - fit), UNIT / 2 * (1 - fit))
-    ctx.scale(fit, fit)
-    ctx.set_line_cap(cairo.LINE_CAP_ROUND)
-    ctx.set_line_join(cairo.LINE_JOIN_ROUND)
-    for draw in parts:
-        draw(ctx, grow)
-    return surface
-
-
 def _edge(mask, px, dx, dy):
     """Biçim (dx, dy) kadar kaydırıldığında açıkta kalan yeri verir."""
     surface = cairo.ImageSurface(cairo.FORMAT_A8, px, px)
@@ -227,21 +135,17 @@ def _edge(mask, px, dx, dy):
     return surface
 
 
-def _mix(color, other, amount):
-    return tuple(a + (b - a) * amount for a, b in zip(color, other))
-
-
 def contrast(color):
     red, green, blue = color
     return (0.1, 0.1, 0.1) if 0.3 * red + 0.59 * green + 0.11 * blue > 0.6 else (1.0, 1.0, 1.0)
 
 
 def _paint(ctx, px, parts, design, details=(), thin=False):
-    unit, fit = px / UNIT, _fit(design)
+    unit, fit = px / UNIT, shrink(design)
     # Kenarsız ince biçimler aynı renkteki zeminde kaybolmasın.
     width = max(design.outline_width, 0.9) if thin else design.outline_width
-    body = _mask(parts, px, fit=fit)
-    full = _mask(parts, px, width, fit) if width else body
+    body = mask(parts, px, fit=fit)
+    full = mask(parts, px, width, fit) if width else body
     if design.shadow:
         for ring, alpha in ((0.5, 0.05), (1.1, 0.025)):
             for step in range(8):
@@ -257,7 +161,7 @@ def _paint(ctx, px, parts, design, details=(), thin=False):
     if design.relief:
         # Işık sağ üstten gelir: o kenarlar açılır, sol ve alt kenarlar koyulaşır.
         depth = 0.55 if thin else 1.0
-        dark = _mix(design.color, (0.0, 0.0, 0.25), 0.55)
+        dark = mix(design.color, (0.0, 0.0, 0.25), 0.55)
         for color, dx, dy, alpha in ((dark, 0.75, -0.7, 0.3), ((1, 1, 1), -0.45, 0.8, 0.13)):
             ctx.push_group()
             for step in range(1, 6):
@@ -267,8 +171,8 @@ def _paint(ctx, px, parts, design, details=(), thin=False):
             ctx.pop_group_to_source()
             ctx.mask_surface(body)
     if details:
-        ctx.set_source_rgb(*(design.outline if width else _mix(design.color, (0, 0, 0), 0.4)))
-        ctx.mask_surface(_mask(details, px, fit=fit))
+        ctx.set_source_rgb(*(design.outline if width else mix(design.color, (0, 0, 0), 0.4)))
+        ctx.mask_surface(mask(details, px, fit=fit))
 
 
 def _badge(ctx, px, parts, design):
@@ -277,18 +181,18 @@ def _badge(ctx, px, parts, design):
     for color, layer in ((ink, [disc(24.5, 24.5, 7.2)]), (design.color, [disc(24.5, 24.5, 6.3)]),
                          (ink, parts)):
         ctx.set_source_rgb(*color)
-        ctx.mask_surface(_mask(layer, px))
+        ctx.mask_surface(mask(layer, px))
 
 
 def _spinner(ctx, px, design, x, y, radius, width, phase):
     start = 2 * math.pi * phase - math.pi / 2
     ink = contrast(design.color)
     ctx.set_source_rgba(*ink, 0.95)
-    ctx.mask_surface(_mask([arc(x, y, radius, width * 1.5)], px))
+    ctx.mask_surface(mask([arc(x, y, radius, width * 1.5)], px))
     ctx.set_source_rgba(*design.color, 0.3)
-    ctx.mask_surface(_mask([arc(x, y, radius, width)], px))
+    ctx.mask_surface(mask([arc(x, y, radius, width)], px))
     ctx.set_source_rgb(*design.color)
-    ctx.mask_surface(_mask([arc(x, y, radius, width, start, start + math.pi * 0.6)], px))
+    ctx.mask_surface(mask([arc(x, y, radius, width, start, start + math.pi * 0.6)], px))
 
 
 def _question():
@@ -311,9 +215,9 @@ CENTERED = {
     "text": lambda d: ([line(((16, 6), (16, 26)), 2), line(((12.4, 4.4), (16, 6), (19.6, 4.4)), 2),
                         line(((12.4, 27.6), (16, 26), (19.6, 27.6)), 2)], True),
     "vertical-text": lambda d: (
-        [line(_turned(p, 90), 2) for p in (((16, 6), (16, 26)), ((12.4, 4.4), (16, 6), (19.6, 4.4)),
+        [line(turned(p, 90), 2) for p in (((16, 6), (16, 26)), ((12.4, 4.4), (16, 6), (19.6, 4.4)),
                                            ((12.4, 27.6), (16, 26), (19.6, 27.6)))], True),
-    "crosshair": lambda d: ([line(_turned(((16, 3.5), (16, 12)), a), 1.8)
+    "crosshair": lambda d: ([line(turned(((16, 3.5), (16, 12)), a), 1.8)
                              for a in (0, 90, 180, 270)] + [disc(16, 16, 1.2)], True),
     "cell": lambda d: ([line(((16, 6), (16, 26)), 5), line(((6, 16), (26, 16)), 5)], False),
     "not-allowed": lambda d: ([arc(16, 16, 10.5, 4), line(((9, 9), (23, 23)), 4)], False),
@@ -366,6 +270,9 @@ NAMES = ("default", "wait", "progress", *BADGES, *CENTERED, *HANDS, *ZOOM)
 
 def draw(design, name, px, phase=0.0):
     """İmleci px boyutunda çizer; (yüzey, tıklama noktası) döner."""
+    if design.shape == "gem":
+        surface, hotspot = gemset.draw(design, name, px, phase)
+        return surface, _pixel(design, hotspot, px)
     surface = cairo.ImageSurface(cairo.FORMAT_ARGB32, px, px)
     ctx = cairo.Context(surface)
     hotspot = (16, 16)
@@ -390,8 +297,24 @@ def draw(design, name, px, phase=0.0):
         elif name in BADGES:
             _badge(ctx, px, BADGES[name](), design)
     surface.flush()
-    fit = _fit(design)
-    return surface, tuple(int((16 + (value - 16) * fit) * px / UNIT) for value in hotspot)
+    return surface, _pixel(design, hotspot, px)
+
+
+def _pixel(design, hotspot, px):
+    fit = shrink(design)
+    return tuple(int((16 + (value - 16) * fit) * px / UNIT) for value in hotspot)
+
+
+def files(design):
+    """Temadaki imleçler ve her birinin diğer adları."""
+    if design.shape != "gem":
+        return {name: ALIASES.get(name, "").split() for name in NAMES}
+    # Set, kenar ve köşe imleçlerini ayrı çizer; onların adları ortak imleçlerden düşer.
+    own = {name: gemset.ALIASES.get(name, "").split() for name in gemset.NAMES}
+    taken = set(own).union(*own.values())
+    for name, extra in own.items():
+        extra += [alias for alias in ALIASES.get(name, "").split() if alias not in taken]
+    return own
 
 
 # Xcursor dosyaları
@@ -440,9 +363,9 @@ def export(design, theme):
         fresh = Path(work, theme)
         cursors = fresh / "cursors"
         cursors.mkdir(parents=True)
-        for name in NAMES:
+        for name, aliases in files(design).items():
             (cursors / name).write_bytes(_cursor_file(design, name))
-            for alias in ALIASES.get(name, "").split():
+            for alias in aliases:
                 (cursors / alias).symlink_to(name)
         (fresh / "index.theme").write_text(
             f"[Icon Theme]\nName={theme}\nComment=Atölye ile hazırlandı\nInherits=Adwaita\n",

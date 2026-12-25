@@ -6,7 +6,8 @@ Debian için GNOME özelleştirme ve geliştirme yardımcısı. Hedef sürüm De
 ## Bölümler
 
 - Görünüm, yazı tipleri, üst çubuk ve masaüstü, pencereler, klavye ve fare
-- İmleç: fare imlecinin şeklini, rengini ve boyutunu seçme (`atolye/cursor.py`)
+- İmleç: fare imlecinin şeklini, rengini ve boyutunu seçme (`atolye/cursor.py`); taş görünümlü
+  hazır set (`atolye/gemset.py`)
 - Pencere düğmeleri: kapatma, küçültme, büyütme tasarımı (`atolye/winbuttons.py`)
   Kendi düğmesini çizen Electron uygulamaları için `atolye/electron.py`
 - Mac klavyesi: Cmd, Option ve Ctrl tuşlarının yerini değiştirme

@@ -5,9 +5,17 @@ from dataclasses import replace
 import cairo
 from gi.repository import Adw, Gdk, GLib, Gtk
 
-from .. import cursor, settings
+from .. import cursor, gemset, settings
 from .common import action_button, color_row, in_thread, spin_row
 
+SET = (  # Kristal setin tamamını gösteren resimdeki sıra
+    "default", "progress", "alias", "dnd-no-drop", "context-menu", "copy", "help", "right_ptr",
+    "wait", "pointer", "grab", "grabbing", "no-drop", "not-allowed", "color-picker", "pencil",
+    "move", "all-scroll", "ew-resize", "ns-resize", "nesw-resize", "nwse-resize", "col-resize",
+    "row-resize", "n-resize", "s-resize", "e-resize", "w-resize", "ne-resize", "nw-resize",
+    "se-resize", "sw-resize", "text", "vertical-text", "crosshair", "cell", "up-arrow",
+    "zoom-in", "zoom-out")
+SET_COLUMNS, SET_SIDE = 8, 96
 SAMPLES = ("default", "pointer", "text", "grab", "wait")
 SIDE, GAP = 128, 36  # önizleme çizimindeki imleç boyu ve aralık; ekranda yarısı görünür
 
@@ -25,6 +33,7 @@ class CursorPage(Adw.PreferencesPage):
         self.design = cursor.load()
         self.gsettings = settings.get_settings("org.gnome.desktop.interface")
         self.pending = 0
+        self.own_look = None  # Kristal sete geçmeden önceki renk ve kenar
         self._build()
         self._render()
         self._refresh()
@@ -54,17 +63,26 @@ class CursorPage(Adw.PreferencesPage):
                                       css_classes=["flat", "cursor-shape"])
             button.set_group(first)
             first = first or button
-            button.connect("toggled", lambda b, n=name: b.get_active() and self._change("shape", n))
+            button.connect("toggled", lambda b, n=name: b.get_active() and self._choose(n))
             flow.append(button)
             self.shapes[name] = (button, image)
         shapes.add(flow)
         self.add(shapes)
 
+        self.set_group = Adw.PreferencesGroup(title="Setteki imleçler")
+        self.set_picture = Gtk.Picture(content_fit=Gtk.ContentFit.CONTAIN, height_request=330,
+                                       css_classes=["card"], overflow=Gtk.Overflow.HIDDEN,
+                                       alternative_text="Kristal setteki tüm imleçler")
+        self.set_group.add(self.set_picture)
+        self.add(self.set_group)
+
         look = Adw.PreferencesGroup(title="Görünüm")
         look.add(self._spin("Boyut", "size", cursor.MIN_SIZE, cursor.MAX_SIZE, 4))
-        look.add(self._color("Renk", "color"))
-        look.add(self._color("Kenar rengi", "outline"))
-        look.add(self._spin("Kenar kalınlığı", "outline_width", 0, 3, 0.5, 1))
+        self.color = self._color("Renk", "color")
+        self.outline = self._color("Kenar rengi", "outline")
+        self.width = self._spin("Kenar kalınlığı", "outline_width", 0, 3, 0.1, 1)
+        for row in (self.color, self.outline, self.width):
+            look.add(row)
         self.roundness = self._spin("Köşe yuvarlaklığı (%)", "roundness", 0, 100, 10)
         look.add(self.roundness)
         look.add(self._switch("Kabartma", "Kenarlara 3B görünüm verir", "relief"))
@@ -95,6 +113,25 @@ class CursorPage(Adw.PreferencesPage):
         row.connect("notify::active", lambda r, _p: self._change(field, r.get_active()))
         return row
 
+    def _choose(self, shape):
+        """Kristal set kendi renkleriyle gelir; başka şekle dönünce önceki renkler geri gelir."""
+        before = self.design.shape
+        if shape == before:
+            return
+        self._change("shape", shape)
+        if shape == "gem":
+            self.own_look = {field: getattr(self.design, field) for field in gemset.LOOK}
+            self._show_look(gemset.LOOK)
+        elif before == "gem":
+            plain = cursor.Design()
+            self._show_look(self.own_look or
+                            {field: getattr(plain, field) for field in gemset.LOOK})
+
+    def _show_look(self, look):
+        self.color.set_color(look["color"])
+        self.outline.set_color(look["outline"])
+        self.width.set_value(look["outline_width"])
+
     def _change(self, field, value):
         if getattr(self.design, field) == value:
             return
@@ -108,8 +145,9 @@ class CursorPage(Adw.PreferencesPage):
         self.pending = 0
         self.roundness.set_sensitive(self.design.shape not in ("dot", "ring"))
         for name, (_button, image) in self.shapes.items():
+            look = gemset.LOOK if name == "gem" != self.design.shape else {}
             image.set_from_paintable(_texture(
-                cursor.draw(replace(self.design, shape=name), "default", 96)[0]))
+                cursor.draw(replace(self.design, shape=name, **look), "default", 96)[0]))
         # Aynı imleçler açık ve koyu zeminde alt alta görünür.
         width, height = len(SAMPLES) * (SIDE + GAP) + GAP, SIDE + GAP
         sheet = cairo.ImageSurface(cairo.FORMAT_ARGB32, width * 2, height * 2)
@@ -124,9 +162,26 @@ class CursorPage(Adw.PreferencesPage):
                                        row * height + GAP / 2)
                 ctx.paint()
         self.picture.set_paintable(_texture(sheet))
+        self.set_group.set_visible(self.design.shape == "gem")
+        if self.design.shape == "gem":
+            self.set_picture.set_paintable(_texture(self._set_sheet()))
         image, spot = cursor.draw(self.design, "default", self.design.size)
         self.picture.set_cursor(Gdk.Cursor.new_from_texture(_texture(image), *spot, None))
         return GLib.SOURCE_REMOVE
+
+    def _set_sheet(self):
+        cell = SET_SIDE + GAP
+        rows = -(-len(SET) // SET_COLUMNS)
+        sheet = cairo.ImageSurface(cairo.FORMAT_ARGB32, SET_COLUMNS * cell, rows * cell)
+        ctx = cairo.Context(sheet)
+        ctx.set_source_rgb(0.96, 0.96, 0.96)
+        ctx.paint()
+        for index, name in enumerate(SET):
+            image, _spot = cursor.draw(self.design, name, SET_SIDE, 0.1)
+            ctx.set_source_surface(image, index % SET_COLUMNS * cell + GAP / 2,
+                                   index // SET_COLUMNS * cell + GAP / 2)
+            ctx.paint()
+        return sheet
 
     def _refresh(self):
         ours = cursor.active(self.gsettings)
