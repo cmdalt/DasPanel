@@ -138,6 +138,22 @@ class TopBar {
         Main.layoutManager.panelBox.connectObject('child-added',
             () => this._straightenSoon(), this);
         this._straightenSoon();
+
+        this._quiet = new WeakSet();
+        for (const box of [panel._leftBox, panel._centerBox, panel._rightBox]) {
+            box.connectObject('child-added', (_box, child) => this._quieten(child), this);
+            box.get_children().forEach(child => this._quieten(child));
+        }
+    }
+
+    // Çubukta üzerine gelince vurgu yoktur. Düğme yine de her geçişte stilini değiştirip
+    // bulanık zeminle birlikte yeniden çizilir; imleç izlenmeyince bunların hiçbiri olmaz.
+    _quieten(container) {
+        const button = container.get_first_child();
+        if (!(button instanceof PanelMenu.ButtonBox) || !button.track_hover)
+            return;
+        button.track_hover = false;
+        this._quiet.add(button);
     }
 
     // Kendi menüsü olmayan, basınca bir iş yapan düğme.
@@ -299,6 +315,13 @@ class TopBar {
         this._settings.disconnectObject(this);
         Main.overview.disconnectObject(this);
         Main.panel.disconnectObject(this);
+        for (const box of [Main.panel._leftBox, Main.panel._centerBox, Main.panel._rightBox]) {
+            box.disconnectObject(this);
+            for (const button of box.get_children().map(child => child.get_first_child())) {
+                if (this._quiet.has(button))
+                    button.track_hover = true;
+            }
+        }
         this._setStyle('');
         Main.layoutManager.panelBox.disconnectObject(this);
         Main.sessionMode.disconnectObject(this);
@@ -677,36 +700,68 @@ class StatusButtons {
     }
 }
 
-// Menü açıkken ekran parça parça değil bütün olarak çizilir; bulanık çubukta parça parça
-// çizim bozulma bırakabiliyor. Pili yormamak için menü kapanınca normale dönülür.
+// Menü açıkken ve imleç panelin üzerindeyken ekran parça parça değil bütün olarak çizilir;
+// bulanık çubukta parça parça çizim bozulma bırakabiliyor. Pili yormamak için ikisi de
+// bitince normale dönülür.
 
 class FullRedraw {
     constructor() {
-        this._menus = new Set();
+        // Açık menüler ve üzerinde imleç olan paneller
+        this._reasons = new Set();
+        this._panels = new Set();
         this._injections = new InjectionManager();
         const self = this;
         const proto = PopupMenu.PopupMenu.prototype;
         this._injections.overrideMethod(proto, 'open', original => function (...args) {
-            self._menus.add(this);
-            self._sync();
+            self._hold(this);
             original.apply(this, args);
-            if (!this.isOpen) {
-                self._menus.delete(this);
-                self._sync();
-            }
+            if (!this.isOpen)
+                self._release(this);
         });
         this._injections.overrideMethod(proto, 'close', original => function (...args) {
             original.apply(this, args);
-            if (self._menus.delete(this))
-                self._sync();
+            self._release(this);
         });
+    }
+
+    // Uygulama simgelerinin vurgusu da bulanık panelin üstünde değişir.
+    watch(panels) {
+        this._unwatch();
+        for (const panel of panels) {
+            this._panels.add(panel);
+            panel.connectObject(
+                'enter-event', () => this._hold(panel),
+                'leave-event', () => this._release(panel),
+                'destroy', () => {
+                    this._panels.delete(panel);
+                    this._release(panel);
+                }, this);
+        }
+    }
+
+    _unwatch() {
+        for (const panel of this._panels) {
+            panel.disconnectObject(this);
+            this._release(panel);
+        }
+        this._panels.clear();
+    }
+
+    _hold(reason) {
+        this._reasons.add(reason);
+        this._sync();
+    }
+
+    _release(reason) {
+        if (this._reasons.delete(reason))
+            this._sync();
     }
 
     _sync() {
         if (this._offId)
             GLib.source_remove(this._offId);
         this._offId = 0;
-        if (this._menus.size) {
+        if (this._reasons.size) {
             this._set(true);
             return;
         }
@@ -732,10 +787,11 @@ class FullRedraw {
 
     destroy() {
         this._injections.clear();
+        this._unwatch();
         if (this._offId)
             GLib.source_remove(this._offId);
         this._offId = 0;
-        this._menus.clear();
+        this._reasons.clear();
         this._set(false);
     }
 }
@@ -929,6 +985,7 @@ export default class AtolyeMacExtension extends GuardedExtension {
             // Özgün Dash to Panel üst çubuğun yerini aldıysa onu dock'a çevirme.
             .filter(panel => (panel.panel !== Main.panel || panel.isMerged) && !panel.geom.vertical)
             .map(panel => new DockExtras(panel));
+        this._fullRedraw.watch((this._source.panels ?? []).map(panel => panel.panel));
         this._arrange();
     }
 
@@ -941,6 +998,7 @@ export default class AtolyeMacExtension extends GuardedExtension {
     _detach() {
         this._extras.forEach(extras => extras.destroy());
         this._extras = [];
+        this._fullRedraw.watch([]);
         this._source?.disconnect(this._panelsId);
         this._source = null;
     }

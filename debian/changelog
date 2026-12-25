@@ -1,3 +1,11 @@
+atolye (0.10.3) unstable; urgency=medium
+
+  * Panel buttons no longer change or redraw when the pointer passes over them.
+  * The screen is drawn whole while the pointer is over the panel, so blur does
+    not leave marks around highlighted app icons.
+
+ -- Atolye Developers <atolye@localhost>  Fri, 25 Dec 2026 13:50:00 +0000
+
 atolye (0.10.2) unstable; urgency=medium
 
   * Status icon spacing: also wins over paddings that the panel settings or

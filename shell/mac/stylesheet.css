@@ -12,7 +12,9 @@
 #panel.atolye-mac-bar .panel-button.clock-display .clock { font-weight: 500; }
 #panel.atolye-mac-bar .atolye-mac-logo { icon-size: 17px; }
 
-/* Üst çubukta üzerine gelince ya da tıklayınca vurgu olmasın. */
+/* Üst çubukta üzerine gelince ya da tıklayınca vurgu olmasın; geçişi de olmaz. */
+#panel.atolye-mac-bar .panel-button,
+#panel.atolye-mac-bar .panel-button.clock-display .clock { transition-duration: 0ms !important; }
 #panel.atolye-mac-bar .panel-button:hover,
 #panel.atolye-mac-bar .panel-button:focus,
 #panel.atolye-mac-bar .panel-button:active,
