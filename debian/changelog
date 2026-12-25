@@ -1,3 +1,11 @@
+atolye (0.10.1) unstable; urgency=medium
+
+  * Single panel: start, Files and apps are one group. Its order and its place
+    (left, middle, right) can be chosen.
+  * Apps are no longer cut off while there is free room in the panel.
+
+ -- Atolye Developers <atolye@localhost>  Fri, 25 Dec 2026 13:00:00 +0000
+
 atolye (0.10.0) unstable; urgency=medium
 
   * Top bar and bottom panel are one panel: start and Files on the left, apps

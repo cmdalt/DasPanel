@@ -98,11 +98,18 @@ def add_merged_key(target):
             "      <default>true</default>\n"
             "      <summary>Üst çubuk ile panel tek panel olsun</summary>\n"
             "    </key>\n"
+            '    <key type="s" name="atolye-group-position">\n'
+            "      <choices>\n"
+            "        <choice value='left'/><choice value='center'/><choice value='right'/>\n"
+            "      </choices>\n"
+            "      <default>'center'</default>\n"
+            "      <summary>Tek panelde uygulama grubunun yeri</summary>\n"
+            "    </key>\n"
             '    <key type="b" name="stockgs-keep-top-panel">\n      <default>true</default>\n')
 
 
 def merge_top_bar(target):
-    """Üst çubuğu panelin içine alan düzen: solda çubuğun solu, ortada uygulamalar, sağda sağı.
+    """Üst çubuğu panelin içine alan düzen: çubuğun solu uygulamalarla tek grup olur, sağı sağda.
 
     Kullanıcının uzunluk, öğe sırası ve “üst çubuğu koru” ayarlarına dokunulmaz; birleştirme
     kapatılınca panel eski düzenine kendiliğinden döner.
@@ -120,14 +127,17 @@ def merge_top_bar(target):
             "export function getMergedPositions(settings, monitorIndex, appsButton) {\n"
             "  const saved = getPanelElementPositions(settings, monitorIndex)\n"
             "  const shown = (element) =>\n"
-            "    saved.find((pos) => pos.element == element)?.visible ?? true\n\n"
+            "    saved.find((pos) => pos.element == element)?.visible ?? true\n"
+            "  const group = {\n"
+            "    left: Pos.STACKED_TL,\n"
+            "    center: Pos.CENTERED_MONITOR,\n"
+            "    right: Pos.STACKED_BR,\n"
+            "  }[settings.get_string('atolye-group-position')]\n\n"
             "  return [\n"
-            "    [Pos.LEFT_BOX, true, Pos.STACKED_TL],\n"
-            "    [\n      Pos.SHOW_APPS_BTN,\n"
-            "      appsButton && shown(Pos.SHOW_APPS_BTN),\n"
-            "      Pos.CENTERED_MONITOR,\n    ],\n"
-            "    [Pos.TASKBAR, true, Pos.CENTERED_MONITOR],\n"
-            "    [Pos.CENTER_BOX, true, Pos.CENTERED_MONITOR],\n"
+            "    [Pos.LEFT_BOX, true, group],\n"
+            "    [Pos.SHOW_APPS_BTN, appsButton && shown(Pos.SHOW_APPS_BTN), group],\n"
+            "    [Pos.TASKBAR, true, group],\n"
+            "    [Pos.CENTER_BOX, true, group],\n"
             "    [Pos.RIGHT_BOX, true, Pos.STACKED_BR],\n"
             "    [Pos.DESKTOP_BTN, shown(Pos.DESKTOP_BTN), Pos.STACKED_BR],\n"
             "  ].map(([element, visible, position]) => ({ element, visible, position }))\n"
@@ -185,6 +195,20 @@ def merge_top_bar(target):
             "      if (position == Pos.TOP) {\n        return St.Side.TOP\n"
             "      } else if (this.isMerged) {\n        return St.Side.BOTTOM\n"
             "      } else if (position == Pos.RIGHT) {")
+    # Ortadaki grup, iki yanda eşit boşluk kalmıyorsa uygulamaları kırpmak yerine boş yana kayar.
+    replace(panel, "          if (group.isCentered) {\n            availableSize -= Math.max",
+            "          group.tlSize = tlSize\n          group.brSize = brSize\n\n"
+            "          if (group.isCentered && !this.isMerged) {\n            availableSize -= Math.max")
+    replace(panel, "          startPosition = tlLimit + (brLimit - tlLimit - group.size) * 0.5\n",
+            "          startPosition = tlLimit + (brLimit - tlLimit - group.size) * 0.5\n\n"
+            "          if (this.isMerged && group.expandableIndex >= 0)\n"
+            "            startPosition = Math.max(\n"
+            "              Math.min(startPosition, brLimit - group.brSize - group.size),\n"
+            "              tlLimit + group.tlSize,\n"
+            "            )\n")
+    replace(manager, "        'changed::panel-element-positions',\n        () => {\n",
+            "        ['changed::panel-element-positions', 'changed::atolye-group-position'],\n"
+            "        () => {\n")
     replace(manager, "          'changed::stockgs-keep-top-panel',\n",
             "          'changed::stockgs-keep-top-panel',\n          'changed::atolye-merged',\n")
     # Birleştirme oturum içinde de açılabilir; stil koruması o zaman da kurulup kalkmalı.

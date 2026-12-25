@@ -39,7 +39,7 @@ class Item:
     replaces: tuple = ()  # xkb: seçim değişince kaldırılacak, listede olmayan çakışan seçenekler
     fallback: object = None  # monitor-*: kayıtlı değer yokken kullanılan anahtar ya da değer
     parameter: str = ""  # effect: bulanıklık efektinin parametresi
-    split: bool = False  # yalnızca üst ve alt panel ayrıyken geçerli
+    panels: str = ""  # split: yalnızca üst ve alt panel ayrıyken, merged: birleşikken geçerli
 
     @property
     def id(self):
@@ -62,8 +62,8 @@ class Page:
     groups: tuple
 
 
-def switch(schema, key, title, subtitle="", split=False):
-    return Item("switch", schema, key, title, subtitle, split=split)
+def switch(schema, key, title, subtitle="", panels=""):
+    return Item("switch", schema, key, title, subtitle, panels=panels)
 
 
 def choice(schema, key, title, *choices, subtitle=""):
@@ -218,7 +218,7 @@ COMPONENT_PAGES = (
     Page(PANEL_COMPONENT.name, "Panel", "view-dual-symbolic", (
         Group("Yerleşim", (
             switch(PANEL, "atolye-merged", "Üst ve alt paneli birleştir",
-                   "Solda başlat ve Files, ortada uygulamalar, sağda saat ve simgeler durur"),
+                   "Başlat, Files ve uygulamalar tek grup olur, saat ve simgeler sağda durur"),
             Item("monitor-choice", PANEL, "panel-positions", "Konum",
                  "Tek panel altta ya da üstte durabilir", choices=(
                      ("BOTTOM", "Altta"), ("TOP", "Üstte"), ("LEFT", "Solda"), ("RIGHT", "Sağda"),
@@ -228,21 +228,30 @@ COMPONENT_PAGES = (
             Item("monitor-choice", PANEL, "panel-lengths", "Uzunluk", choices=(
                 (100, "Ekran boyunca"), (80, "%80"), (60, "%60"), (40, "%40"),
                 (-1, "İçeriği kadar"),
-            ), fallback=100, split=True),
+            ), fallback=100, panels="split"),
             Item("monitor-choice", PANEL, "panel-anchors", "Hizalama",
                  "Panel ekran boyunca uzanmıyorsa geçerlidir", choices=(
                      ("START", "Başta"), ("MIDDLE", "Ortada"), ("END", "Sonda"),
-                 ), fallback="MIDDLE", split=True),
+                 ), fallback="MIDDLE", panels="split"),
             switch(PANEL, "multi-monitors", "Tüm ekranlarda göster"),
-            switch(PANEL, "stockgs-keep-top-panel", "GNOME üst çubuğunu da göster", split=True),
+            switch(PANEL, "stockgs-keep-top-panel", "GNOME üst çubuğunu da göster", panels="split"),
         ), "Konum ve kalınlık tüm ekranlara uygulanır."),
-        Group("Soldaki ve sağdaki düğmeler", (
+        Group("Başlat, Files ve uygulamalar", (
+            Item("choice", PANEL, "atolye-group-position", "Grubun yeri", choices=(
+                ("left", "Solda"), ("center", "Ortada"), ("right", "Sağda"),
+            ), panels="merged"),
+            Item("order", MAC_SCHEMA, "group-order", "Grubun sırası", "Soldan sağa", choices=(
+                ("start", "Başlat düğmesi"), ("files", "Files menüsü"), ("apps", "Uygulamalar"),
+                ("extras", "İndirilenler ve çöp kutusu"),
+            ), panels="merged"),
+        ), "Tek panelde bunlar yan yana, tek grup olarak durur. Sıra, Mac düzeni açıkken geçerlidir."),
+        Group("Düğmeler", (
             Item("spin", MAC_SCHEMA, "bar-height", "Üst panelin kalınlığı (piksel)",
-                 range=(24, 64, 1, 0), split=True),
+                 range=(24, 64, 1, 0), panels="split"),
             switch(MAC_SCHEMA, "custom-opacity", "Üst panelin saydamlığını kendin ayarla",
-                   split=True),
+                   panels="split"),
             Item("spin", MAC_SCHEMA, "bar-opacity", "Üst panelin opaklığı",
-                 "0 tamamen saydam, 1 tamamen dolu", range=(0, 1, 0.05, 2), split=True),
+                 "0 tamamen saydam, 1 tamamen dolu", range=(0, 1, 0.05, 2), panels="split"),
             switch(MAC_SCHEMA, "show-start", "Başlat düğmesi"),
             switch(MAC_SCHEMA, "show-files", "Files menüsü"),
             switch(MAC_SCHEMA, "show-clock", "Tarih ve saat"),
@@ -252,7 +261,7 @@ COMPONENT_PAGES = (
             switch(MAC_SCHEMA, "show-control-center", "Denetim Merkezi"),
             switch(MAC_SCHEMA, "show-shutdown", "Kapatma düğmesi"),
             switch(MAC_SCHEMA, "clock-in-status", "Saati simgelerin yanına al",
-                   "Kapalıyken tarih ve saat üst panelin ortasında durur", split=True),
+                   "Kapalıyken tarih ve saat üst panelin ortasında durur", panels="split"),
             Item("order", MAC_SCHEMA, "status-order", "Sağdaki simgelerin sırası",
                  "Soldan sağa", choices=(
                      ("clock", "Tarih ve saat"), ("wifi", "Wi-Fi"), ("sound", "Ses"),
@@ -260,7 +269,7 @@ COMPONENT_PAGES = (
                      ("shutdown", "Kapatma"),
                  )),
         ), switch=(MAC, "Mac düzenini kullan",
-                   "Solda başlat ve Files, sağda ayrı düğmeler, uygulamaların yanında "
+                   "Başlat ve Files, sağda ayrı düğmeler, uygulamaların yanında "
                    "İndirilenler ve çöp kutusu")),
         Group("Başlat menüsü", (), switch=(
             START, "Başlat menüsünü kullan",

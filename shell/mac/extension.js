@@ -37,6 +37,9 @@ const ORDER = {
     'control-center': 'quickSettings',
     'shutdown': SHUTDOWN,
 };
+// group-order ayarındaki adlar; apps panelin kendi uygulama listesidir
+const GROUP = {'start': LOGO, 'files': FILES};
+const GROUP_NAMES = ['start', 'files', 'apps', 'extras'];
 const STATUS_ROLES = [WIFI, SOUND, POWER, SHUTDOWN];
 // Mikrofon, kamera, konum ve ekran paylaşımı kullanılırken çubukta görünmeye devam eder.
 const KEPT_INDICATORS = ['_remoteAccess', '_camera', '_volumeInput', '_location', '_unsafeMode'];
@@ -60,6 +63,11 @@ function running(uuids) {
 // Üst çubuk alttaki panelin içine alındıysa o panel.
 function mergedPanel() {
     return global.dashToPanel?.panels?.find(panel => panel.isMerged) ?? null;
+}
+
+// Ayardaki sıra; adı geçmeyenler varsayılan sırayla sona kalır.
+function order(settings, key, names) {
+    return [...new Set([...settings.get_strv(key), ...names])].filter(name => names.includes(name));
 }
 
 // Düğmelerin kendi görünürlüğü donanıma bağlı olabilir; bu yüzden kapsayıcıları gizlenir.
@@ -115,7 +123,8 @@ class TopBar {
         // Kilit ekranından dönünce GNOME öğeleri kendi yerine koyar.
         Main.sessionMode.connectObject('updated', () => this.arrange(), this);
         settings.connectObject('changed', () => this._apply(),
-            'changed::clock-in-status', () => this.arrange(), this);
+            'changed::clock-in-status', () => this.arrange(),
+            'changed::group-order', () => this.arrangeGroup(), this);
         Main.overview.connectObject(
             'showing', () => this._applyStyle(),
             'hidden', () => this._applyStyle(), this);
@@ -176,7 +185,31 @@ class TopBar {
             box.add_child(dateMenu.container);
         }
         Main.messageTray.bannerAlignment = Clutter.ActorAlign.CENTER;
+        this.arrangeGroup();
         this._apply();
+    }
+
+    // Tek panelde uygulamaların solundakiler sol kutuda, sağındakiler orta kutudadır. Paneller
+    // ayrıyken hepsi üst çubuğun solunda, İndirilenler ve çöp kutusu alttaki paneldedir.
+    arrangeGroup() {
+        const merged = mergedPanel();
+        const names = order(this._settings, 'group-order', GROUP_NAMES);
+        const apps = names.indexOf('apps');
+        const extras = merged?.atolyeExtras;
+        names.forEach((name, index) => {
+            const actor = name === 'extras' ? !extras?.gone && extras?.actor
+                : Main.panel.statusArea[GROUP[name]]?.container;
+            if (!actor)
+                return;
+            const box = merged && index > apps ? Main.panel._centerBox : Main.panel._leftBox;
+            if (actor.get_parent() !== box) {
+                actor.get_parent()?.remove_child(actor);
+                box.add_child(actor);
+            }
+            box.set_child_above_sibling(actor, null);
+        });
+        if (extras && !extras.gone)
+            extras.setBefore(names.indexOf('extras') < apps);
     }
 
     _apply() {
@@ -508,13 +541,11 @@ class StatusButtons {
         return button;
     }
 
-    // Ayarda adı geçmeyenler varsayılan sırayla sona kalır.
     arrange() {
         if (!this._centerIcon)
             return; // GNOME göstergeleri henüz kurmadı
         const box = Main.panel._rightBox;
-        const names = new Set([...this._settings.get_strv('status-order'), ...Object.keys(ORDER)]);
-        for (const name of names) {
+        for (const name of order(this._settings, 'status-order', Object.keys(ORDER))) {
             const container = Main.panel.statusArea[ORDER[name]]?.container;
             if (container?.get_parent() === box)
                 box.set_child_above_sibling(container, null);
@@ -723,7 +754,9 @@ class DockExtras {
         if (downloads)
             this._add('folder-download', 'İndirilenler', downloads);
         this._trash = this._add('user-trash', 'Çöp kutusu', 'trash:///');
-        // Tek panelde sağ kutu üst çubuğunkidir; bunlar ortada, uygulamaların yanında durur.
+        // Tek panelde sağ kutu üst çubuğunkidir; yeri grubun sırasından gelir (arrangeGroup).
+        if (panel.isMerged)
+            panel.atolyeExtras = this;
         (panel.isMerged ? panel._centerBox : panel._rightBox).add_child(this.actor);
         this.syncSize();
         this._followSpacing();
@@ -745,6 +778,12 @@ class DockExtras {
             console.warn(`Atölye Mac: çöp kutusu izlenemiyor: ${e.message}`);
         }
         this._syncTrash(trash);
+    }
+
+    // Ayırıcı çizgi hep uygulamaların tarafında durur.
+    setBefore(before) {
+        const line = this.actor.get_children().find(child => child.has_style_class_name('atolye-mac-separator'));
+        this.actor.set_child_at_index(line, before ? -1 : 0);
     }
 
     _add(iconName, name, uri) {
@@ -823,6 +862,7 @@ class DockExtras {
         if (this.gone)
             return;
         this._panel.panel.remove_style_class_name('atolye-mac-dock');
+        delete this._panel.atolyeExtras;
         this.actor.destroy();
     }
 }

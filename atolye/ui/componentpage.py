@@ -127,7 +127,7 @@ class ComponentPage(Adw.PreferencesPage):
     def __init__(self, window, component):
         super().__init__()
         self.window, self.component = window, component
-        self.split_rows = []
+        self.layout_rows = []
         group = Adw.PreferencesGroup()
         self.toggle = ComponentSwitch(window, component, f"{component.title} kullan",
                                       f"{component.based_on} temel alınmıştır", self._changed)
@@ -141,23 +141,23 @@ class ComponentPage(Adw.PreferencesPage):
 
     def _changed(self, status):
         self.all.set_sensitive(status.on)
-        self._sync_split()
+        self._sync_layout()
 
-    def set_split_rows(self, rows):
-        """Tek panel kullanılırken işe yaramayan satırlar gizlenir."""
-        self.split_rows = rows
+    def set_layout_rows(self, rows):
+        """Panellerin birleşik ya da ayrı oluşuna göre işe yaramayan satırlar gizlenir."""
+        self.layout_rows = rows
         if rows:
             gsettings = settings.get_settings(components.PANEL.schema)
-            handler = gsettings.connect(f"changed::{MERGED}", lambda *_: self._sync_split())
+            handler = gsettings.connect(f"changed::{MERGED}", lambda *_: self._sync_layout())
             self.connect("destroy", lambda *_: gsettings.disconnect(handler))
-            self._sync_split()
+            self._sync_layout()
 
-    def _sync_split(self):
-        if self.split_rows:
+    def _sync_layout(self):
+        if self.layout_rows:
             merged = self.toggle.status.on and \
                 settings.get_settings(components.PANEL.schema).get_boolean(MERGED)
-            for row in self.split_rows:
-                row.set_visible(not merged)
+            for panels, row in self.layout_rows:
+                row.set_visible(merged == (panels == "merged"))
 
     def _open_all(self):
         self.toggle.service.call(

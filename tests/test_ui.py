@@ -267,7 +267,8 @@ class Ui(unittest.TestCase):
             self.skipTest("Mac düzeni şeması derlenmemiş")
         gsettings = settings.get_settings(catalog.MAC_SCHEMA)
         page = self.window.stack.get_child_by_name("panel")
-        row = next(r for r in children(page) if isinstance(r, Adw.ExpanderRow))
+        row = next(r for r in children(page) if isinstance(r, Adw.ExpanderRow)
+                   and r.get_title() == "Sağdaki simgelerin sırası")
 
         def shown():
             return [r.get_title() for r in children(row) if isinstance(r, Adw.ActionRow)
@@ -280,13 +281,13 @@ class Ui(unittest.TestCase):
         gsettings.reset("status-order")
         self.assertEqual(shown()[:3], ["Tarih ve saat", "Wi-Fi", "Ses"])
 
-    def test_single_panel_hides_split_rows(self):
+    def test_rows_follow_panel_layout(self):
         if not settings.has_key(catalog.PANEL, "atolye-merged"):
             self.skipTest("panel şeması derlenmemiş")
         gsettings = settings.get_settings(catalog.PANEL)
         page = self.window.stack.get_child_by_name("panel")
         rows = {r.get_title(): r for r in children(page) if isinstance(r, Adw.PreferencesRow)}
-        split = [item.title for item in catalog.all_items() if item.split]
+        split = [item.title for item in catalog.all_items() if item.panels == "split"]
         self.assertIn("Uzunluk", split)
 
         def shown():
@@ -296,8 +297,10 @@ class Ui(unittest.TestCase):
             page.toggle._apply(components.Status(on=True))
             self.assertEqual(shown(), {False})
             self.assertTrue(rows["Konum"].get_visible())
+            self.assertTrue(rows["Grubun yeri"].get_visible())
             gsettings.set_boolean("atolye-merged", False)
             self.assertEqual(shown(), {True})
+            self.assertFalse(rows["Grubun yeri"].get_visible())
             gsettings.reset("atolye-merged")
             self.assertEqual(shown(), {False})
             page.toggle._apply(components.Status(on=False))  # panel kapalıyken üst çubuk ayrıdır

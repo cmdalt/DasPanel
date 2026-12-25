@@ -61,7 +61,7 @@ class Window(Adw.ApplicationWindow):
                           ButtonPage(self))
         for page, component in zip(catalog.COMPONENT_PAGES, components.COMPONENTS):
             widget = ComponentPage(self, component)
-            widget.set_split_rows(self._add_groups(widget, page))
+            widget.set_layout_rows(self._add_groups(widget, page))
             self._add(page.name, page.title, page.icon, widget)
         self.extensions = pages.ExtensionsPage(self)
         self._add("extensions", "Eklentiler", "application-x-addon-symbolic", self.extensions)
@@ -125,13 +125,13 @@ class Window(Adw.ApplicationWindow):
         return widget
 
     def _add_groups(self, widget, page):
-        """Yalnızca üst ve alt panel ayrıyken geçerli olan satırları döndürür."""
-        split = []
+        """Panellerin birleşik ya da ayrı olmasına bağlı satırları döndürür: (düzen, satır)."""
+        layout = []
         for group in page.groups:
             built = [(item, row) for item in group.items if (row := rows.build(item))]
             own = [row for item, row in built
                    if group.switch and item.schema == group.switch[0].schema]
-            split += [row for item, row in built if item.split]
+            layout += [(item.panels, row) for item, row in built if item.panels]
             built = [row for _item, row in built]
             if group.switch:
                 # Bileşenin kendi ayarları, o ya da aynı işi yapan ayrı eklenti açıkken geçerli.
@@ -143,7 +143,9 @@ class Window(Adw.ApplicationWindow):
                 for row in built:
                     box.add(row)
                 widget.add(box)
-        return split
+                if group.items and all(item.panels == "merged" for item in group.items):
+                    layout.append(("merged", box))
+        return layout
 
     def toast(self, message):
         self.toasts.add_toast(Adw.Toast(title=message, use_markup=False))

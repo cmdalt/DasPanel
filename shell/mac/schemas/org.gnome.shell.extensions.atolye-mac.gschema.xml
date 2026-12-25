@@ -27,6 +27,10 @@
       <default>['clock', 'wifi', 'sound', 'battery', 'control-center', 'shutdown']</default>
       <summary>Sağdaki öğelerin soldan sağa sırası</summary>
     </key>
+    <key name="group-order" type="as">
+      <default>['start', 'files', 'apps', 'extras']</default>
+      <summary>Uygulama grubunun soldan sağa sırası; extras: İndirilenler ve çöp kutusu</summary>
+    </key>
     <key name="clock-in-status" type="b">
       <default>false</default>
       <summary>Tarih ve saat ortada değil, sağdaki simgelerin arasında dursun</summary>
