@@ -15,6 +15,6 @@ Description: customize and maintain the GNOME desktop
  Atolye changes GNOME appearance, font, window and input settings, manages
  GNOME Shell extensions, runs package maintenance tasks, saves and restores
  settings profiles, and creates skeletons for new GNOME Shell extensions. It includes a
- taskbar panel based on Dash to Panel and blur effects based on Blur my Shell.
+ taskbar panel based on Dash to Panel.
  .
  The user interface is in Turkish.

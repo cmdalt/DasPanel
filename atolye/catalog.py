@@ -7,7 +7,7 @@ Sistemdeki GNOME sürümünde bulunmayan anahtarlar arayüzde gösterilmez.
 
 from dataclasses import dataclass
 
-from .components import BLUR as BLUR_COMPONENT, GESTURES, MAC, PANEL as PANEL_COMPONENT, START, \
+from .components import GESTURES, MAC, PANEL as PANEL_COMPONENT, START, \
     TOPBAR
 
 IFACE = "org.gnome.desktop.interface"
@@ -20,7 +20,6 @@ BACKGROUND = "org.gnome.desktop.background"
 SOUND = "org.gnome.desktop.sound"
 SHELL = "org.gnome.shell"
 PANEL = PANEL_COMPONENT.schema
-BLUR = BLUR_COMPONENT.schema
 TOPBAR_SCHEMA = TOPBAR.schema
 MAC_SCHEMA = MAC.schema
 
@@ -28,7 +27,7 @@ MAC_SCHEMA = MAC.schema
 @dataclass(frozen=True)
 class Item:
     kind: str  # switch, choice, spin, font, theme, accent, buttons, caps, xkb, wallpaper,
-    # monitor-choice, monitor-spin, effect, app-gap, order
+    # monitor-choice, monitor-spin, app-gap, order
     schema: str
     key: str
     title: str
@@ -38,7 +37,6 @@ class Item:
     theme_kind: str = ""  # theme: gtk, icons, cursors
     replaces: tuple = ()  # xkb: seçim değişince kaldırılacak, listede olmayan çakışan seçenekler
     fallback: object = None  # monitor-*: kayıtlı değer yokken kullanılan anahtar ya da değer
-    parameter: str = ""  # effect: bulanıklık efektinin parametresi
     panels: str = ""  # split: yalnızca üst ve alt panel ayrıyken, merged: birleşikken geçerli
 
     @property
@@ -283,8 +281,7 @@ COMPONENT_PAGES = (
         ), switch=(TOPBAR, "Durum simgelerinin arasını ayarla",
                    "Saat, pil ve ses gibi simgeleri eşit aralıkla dizer")),
         Group("Görünüm", (
-            switch(PANEL, "trans-use-custom-opacity", "Saydamlığı kendin ayarla",
-                   "Paneldeki bulanıklığın görünmesi için aç ve opaklığı düşür"),
+            switch(PANEL, "trans-use-custom-opacity", "Saydamlığı kendin ayarla"),
             Item("spin", PANEL, "trans-panel-opacity", "Opaklık",
                  "0 tamamen saydam, 1 tamamen dolu", range=(0, 1, 0.05, 2)),
             Item("spin", PANEL, "panel-side-margins", "Yan boşluk", range=(0, 100, 2, 0)),
@@ -330,39 +327,6 @@ COMPONENT_PAGES = (
             choice(IFACE, "clock-format", "Saat biçimi",
                    ("24h", "24 saat"), ("12h", "12 saat")),
             switch(IFACE, "show-battery-percentage", "Pil yüzdesi"),
-        )),
-    )),
-    Page(BLUR_COMPONENT.name, "Bulanıklık", "weather-fog-symbolic", (
-        Group("Efekt", (
-            Item("effect", BLUR, "pipelines", "Bulanıklık gücü", range=(0, 200, 5, 0),
-                 fallback=30, parameter="unscaled_radius"),
-            Item("effect", BLUR, "pipelines", "Parlaklık", "1, arka planın kendi parlaklığıdır",
-                 range=(0, 1, 0.05, 2), fallback=0.6, parameter="brightness"),
-            switch(BLUR, "power-saver", "Güç tasarrufunda kapat"),
-        ), "Güç ve parlaklık, bulanıklığın kullanıldığı her yere birden uygulanır."),
-        Group("Nerede kullanılsın", (
-            switch(f"{BLUR}.panel", "blur", "Panel"),
-            switch(f"{BLUR}.overview", "blur", "Etkinlikler görünümü"),
-            switch(f"{BLUR}.appfolder", "blur", "Uygulama klasörleri"),
-            switch(f"{BLUR}.popup", "blur", "Menüler ve bildirimler"),
-            switch(f"{BLUR}.lockscreen", "blur", "Kilit ekranı"),
-            switch(f"{BLUR}.screenshot", "blur", "Ekran görüntüsü aracı"),
-        )),
-        Group("Panel", (
-            switch(f"{BLUR}.panel", "static-blur", "Sabit bulanıklık",
-                   "Açıkken yalnızca duvar kâğıdı, kapalıyken alttaki pencereler de bulanıklaşır"),
-            Item("spin", f"{BLUR}.panel", "corner-radius", "Bulanıklığın köşe yuvarlaklığı",
-                 "Köşeleri yuvarlak, boşluklu panel için (piksel)", range=(0, 50, 1, 0)),
-            switch(f"{BLUR}.panel", "force-light-text", "Yazıları hep açık renk yap"),
-        )),
-        Group("Uygulama pencereleri", (
-            switch(f"{BLUR}.applications", "blur", "Pencerelerin arkasını bulanıklaştır",
-                   "Ekran kartını daha çok yorar"),
-            switch(f"{BLUR}.applications", "enable-all", "Tüm uygulamalara uygula",
-                   "Kapalıysa uygulamaları “Tüm ayarlar” penceresinden seçersin"),
-            Item("spin", f"{BLUR}.applications", "opacity", "Pencere opaklığı",
-                 "255 tamamen dolu", range=(25, 255, 5, 0)),
-            switch(f"{BLUR}.applications", "dynamic-opacity", "Etkin pencereyi dolu göster"),
         )),
     )),
 )

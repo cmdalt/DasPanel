@@ -2,7 +2,7 @@
 
 from gi.repository import Adw, Gdk, Gio, GLib, Gtk, Pango
 
-from .. import components, effects, settings, themes
+from .. import components, settings, themes
 
 SETTLE = 250  # ms; basılı tutulan tuşun yineleme aralığından uzun
 
@@ -212,14 +212,6 @@ def _monitor_spin(item, gsettings):
     return _number(item, gsettings, *_monitor_access(item, gsettings))
 
 
-def _effect(item, gsettings):
-    return _number(
-        item, gsettings,
-        lambda: effects.read(gsettings.get_value(item.key), item.parameter, item.fallback),
-        lambda value: gsettings.set_value(
-            item.key, effects.write(gsettings.get_value(item.key), item.parameter, value)))
-
-
 def _app_gap(item, gsettings):
     """Kenar payını, simgelerin arasında görünen uzaklık olarak gösterir."""
     def padding():
@@ -390,7 +382,7 @@ def _wallpaper(item, gsettings):
 _BUILDERS = {
     "switch": _switch, "choice": _choice, "theme": _theme, "caps": _caps, "xkb": _xkb, "spin": _spin,
     "font": _font, "accent": _accent, "buttons": _buttons, "wallpaper": _wallpaper,
-    "monitor-choice": _monitor_choice, "monitor-spin": _monitor_spin, "effect": _effect,
+    "monitor-choice": _monitor_choice, "monitor-spin": _monitor_spin,
     "app-gap": _app_gap,
     "order": _order,
 }

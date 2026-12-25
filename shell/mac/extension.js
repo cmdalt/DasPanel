@@ -22,6 +22,9 @@ import {GuardedExtension} from './guard.js';
 // Atölye'nin içindekiler ve aynı işi yapan ayrı eklentiler.
 const START_UUIDS = ['atolye-start@atolye.org', 'atolye-baslat@atolye.org'];
 const PANEL_UUIDS = ['atolye-panel@atolye.org', 'dash-to-panel@jderose9.github.com'];
+// 0.11.0'da kaldırılan bulanıklık bileşeni ve onun karartma payı
+const OLD_BLUR = 'atolye-blur@atolye.org';
+const OLD_BLUR_BRIGHTNESS = 0.6;
 const ROLES = ['logo', 'files'].map(name => `atolye-mac-${name}`);
 const [LOGO, FILES] = ROLES;
 const WIFI = 'atolye-mac-wifi';
@@ -92,7 +95,7 @@ function specialUri(directory) {
     return path && path !== GLib.get_home_dir() ? GLib.filename_to_uri(path, null) : null;
 }
 
-// İçerik açılmadan önce yenilenir; sonra değişirse konum ve bulanıklık kayar.
+// İçerik açılmadan önce yenilenir; sonra değişirse konum kayar.
 function refillOnOpen(menu, fill) {
     fill(menu);
     const open = menu.open;
@@ -134,11 +137,6 @@ class TopBar {
                 this._setStyle(this._style);
         }, this);
 
-        // Bulanıklığın köşe yuvarlaklığı dock ile ortak; ekrana yapışık çubukta düz kalmalı.
-        Main.layoutManager.panelBox.connectObject('child-added',
-            () => this._straightenSoon(), this);
-        this._straightenSoon();
-
         this._quiet = new WeakSet();
         for (const box of [panel._leftBox, panel._centerBox, panel._rightBox]) {
             box.connectObject('child-added', (_box, child) => this._quieten(child), this);
@@ -147,7 +145,7 @@ class TopBar {
     }
 
     // Çubukta üzerine gelince vurgu yoktur. Düğme yine de her geçişte stilini değiştirip
-    // bulanık zeminle birlikte yeniden çizilir; imleç izlenmeyince bunların hiçbiri olmaz.
+    // yeniden çizilir; imleç izlenmeyince bunların hiçbiri olmaz.
     _quieten(container) {
         const button = container.get_first_child();
         if (!(button instanceof PanelMenu.ButtonBox) || !button.track_hover)
@@ -261,7 +259,7 @@ class TopBar {
         this._setStyle(rules.join('; '));
     }
 
-    // Bulanıklık bileşeni de aynı stile yazar; yalnızca buradan eklenen bölüm değişir.
+    // Panel ve başka eklentiler de aynı stile yazabilir; yalnızca buradan eklenen bölüm değişir.
     // Panel ayrılırken eskiden sakladığı stili geri koyar; önceden yazılanlar da atılır.
     _setStyle(style) {
         const panel = Main.panel;
@@ -276,27 +274,6 @@ class TopBar {
             panel.set_style(target);
     }
 
-    _straightenSoon() {
-        this._straightenId ||= GLib.idle_add(GLib.PRIORITY_DEFAULT_IDLE, () => {
-            this._straightenId = 0;
-            this._setBlurRadius(blur => mergedPanel()?.geom.dockMode
-                ? blur._atolyeMacRadius.call(blur) : 0);
-            return GLib.SOURCE_REMOVE;
-        });
-    }
-
-    _setBlurRadius(getRadius) {
-        for (const group of Main.layoutManager.panelBox.get_children()) {
-            for (const blur of group.get_children()) {
-                if (blur.name !== 'bms-panel-blurred-widget' || !blur.getRadius)
-                    continue;
-                blur._atolyeMacRadius ??= blur.getRadius;
-                blur.getRadius = getRadius ? () => getRadius(blur) : blur._atolyeMacRadius;
-                blur.updateCorners?.();
-            }
-        }
-    }
-
     _fillFiles(menu) {
         const add = (label, uri) => uri && menu.addAction(label, () => openUri(uri));
         add('Ev klasörü', GLib.filename_to_uri(GLib.get_home_dir(), null));
@@ -309,9 +286,6 @@ class TopBar {
     }
 
     destroy() {
-        if (this._straightenId)
-            GLib.source_remove(this._straightenId);
-        this._setBlurRadius(null);
         this._settings.disconnectObject(this);
         Main.overview.disconnectObject(this);
         Main.panel.disconnectObject(this);
@@ -323,7 +297,6 @@ class TopBar {
             }
         }
         this._setStyle('');
-        Main.layoutManager.panelBox.disconnectObject(this);
         Main.sessionMode.disconnectObject(this);
         ROLES.forEach(role => Main.panel.statusArea[role]?.destroy());
         Main.panel.remove_style_class_name('atolye-mac-bar');
@@ -700,102 +673,6 @@ class StatusButtons {
     }
 }
 
-// Menü açıkken ve imleç panelin üzerindeyken ekran parça parça değil bütün olarak çizilir;
-// bulanık çubukta parça parça çizim bozulma bırakabiliyor. Pili yormamak için ikisi de
-// bitince normale dönülür.
-
-class FullRedraw {
-    constructor() {
-        // Açık menüler ve üzerinde imleç olan paneller
-        this._reasons = new Set();
-        this._panels = new Set();
-        this._injections = new InjectionManager();
-        const self = this;
-        const proto = PopupMenu.PopupMenu.prototype;
-        this._injections.overrideMethod(proto, 'open', original => function (...args) {
-            self._hold(this);
-            original.apply(this, args);
-            if (!this.isOpen)
-                self._release(this);
-        });
-        this._injections.overrideMethod(proto, 'close', original => function (...args) {
-            original.apply(this, args);
-            self._release(this);
-        });
-    }
-
-    // Uygulama simgelerinin vurgusu da bulanık panelin üstünde değişir.
-    watch(panels) {
-        this._unwatch();
-        for (const panel of panels) {
-            this._panels.add(panel);
-            panel.connectObject(
-                'enter-event', () => this._hold(panel),
-                'leave-event', () => this._release(panel),
-                'destroy', () => {
-                    this._panels.delete(panel);
-                    this._release(panel);
-                }, this);
-        }
-    }
-
-    _unwatch() {
-        for (const panel of this._panels) {
-            panel.disconnectObject(this);
-            this._release(panel);
-        }
-        this._panels.clear();
-    }
-
-    _hold(reason) {
-        this._reasons.add(reason);
-        this._sync();
-    }
-
-    _release(reason) {
-        if (this._reasons.delete(reason))
-            this._sync();
-    }
-
-    _sync() {
-        if (this._offId)
-            GLib.source_remove(this._offId);
-        this._offId = 0;
-        if (this._reasons.size) {
-            this._set(true);
-            return;
-        }
-        // Kapanma animasyonu bitene kadar beklenir.
-        this._offId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 500, () => {
-            this._offId = 0;
-            this._set(false);
-            return GLib.SOURCE_REMOVE;
-        });
-    }
-
-    _set(on) {
-        if (on === !!this._on)
-            return;
-        this._on = on;
-        const flag = Clutter.DrawDebugFlag.DISABLE_CLIPPED_REDRAWS;
-        if (on)
-            Clutter.add_debug_flags(0, flag, 0);
-        else
-            Clutter.remove_debug_flags(0, flag, 0);
-        global.stage.queue_redraw();
-    }
-
-    destroy() {
-        this._injections.clear();
-        this._unwatch();
-        if (this._offId)
-            GLib.source_remove(this._offId);
-        this._offId = 0;
-        this._reasons.clear();
-        this._set(false);
-    }
-}
-
 // Dock
 
 class DockExtras {
@@ -925,7 +802,6 @@ class DockExtras {
 
 export default class AtolyeMacExtension extends GuardedExtension {
     _startComponent() {
-        this._fullRedraw = new FullRedraw();
         const settings = this.getSettings('org.gnome.shell.extensions.atolye-mac');
         this._topBar = new TopBar(settings);
         this._statusButtons = new StatusButtons(this.path, settings);
@@ -945,8 +821,6 @@ export default class AtolyeMacExtension extends GuardedExtension {
         this._statusButtons = null;
         this._topBar.destroy();
         this._topBar = null;
-        this._fullRedraw.destroy();
-        this._fullRedraw = null;
     }
 
     // GNOME bir eklentiyi kapatırken sonrakileri haber vermeden yeniden başlatır; panel de
@@ -985,8 +859,25 @@ export default class AtolyeMacExtension extends GuardedExtension {
             // Özgün Dash to Panel üst çubuğun yerini aldıysa onu dock'a çevirme.
             .filter(panel => (panel.panel !== Main.panel || panel.isMerged) && !panel.geom.vertical)
             .map(panel => new DockExtras(panel));
-        this._fullRedraw.watch((this._source.panels ?? []).map(panel => panel.panel));
+        this._forgetBlur();
         this._arrange();
+    }
+
+    // Eskiden bulanıklık paneli karartıyordu. Saydam panelde yazılar okunaklı kalsın diye
+    // aynı koyuluk, bileşenin kaydı silinirken bir kez panelin opaklığına eklenir.
+    _forgetBlur() {
+        const enabled = global.settings.get_strv('enabled-extensions');
+        const [panel] = running(PANEL_UUIDS);
+        if (!panel || !enabled.includes(OLD_BLUR))
+            return;
+        const settings = panel.getSettings('org.gnome.shell.extensions.dash-to-panel');
+        const opacity = settings.get_boolean('trans-use-custom-opacity')
+            ? settings.get_double('trans-panel-opacity') : 0;
+        settings.set_double('trans-panel-opacity',
+            Math.round((1 - (1 - opacity) * OLD_BLUR_BRIGHTNESS) * 20) / 20);
+        settings.set_boolean('trans-use-custom-opacity', true);
+        global.settings.set_strv('enabled-extensions',
+            enabled.filter(uuid => uuid !== OLD_BLUR));
     }
 
     // Paneller birleşince ya da ayrılınca saatin yeri ve çubuğun stili değişir.
@@ -998,7 +889,6 @@ export default class AtolyeMacExtension extends GuardedExtension {
     _detach() {
         this._extras.forEach(extras => extras.destroy());
         this._extras = [];
-        this._fullRedraw.watch([]);
         this._source?.disconnect(this._panelsId);
         this._source = null;
     }

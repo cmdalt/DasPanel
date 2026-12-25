@@ -15,18 +15,6 @@ Files: third_party/panel/src/desktopIconsIntegration.js
 Copyright: 2021 Sergio Costas
 License: BSD-1-clause
 
-Files: third_party/blur/*
-Copyright: 2020-2026 aunetx and the Blur my Shell contributors
-License: GPL-3+
-Comment: https://github.com/aunetx/blur-my-shell (v80, commit e4ab0c0),
- modified by tools/build_shell.py
-
-Files: third_party/blur/src/effects/wave/wave.glsl
-Copyright: 2020-2026 aunetx and the Blur my Shell contributors
- 2011 Ashima Arts
- 2011-2016 Stefan Gustavson
-License: GPL-3+ and Expat
-
 License: GPL-3+
  This program is free software: you can redistribute it and/or modify it
  under the terms of the GNU General Public License as published by the Free

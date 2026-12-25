@@ -21,7 +21,7 @@ except (ImportError, ValueError):
     READY = False
 
 if READY:
-    from atolye import catalog, components, cursor, effects, gemset, profiles, settings, winbuttons
+    from atolye import catalog, components, cursor, gemset, profiles, settings, winbuttons
     from atolye.ui import cursorpage, rows
     from atolye.ui.command import CommandDialog
     from atolye.ui.componentpage import ComponentPage
@@ -126,14 +126,6 @@ class Ui(unittest.TestCase):
         self.assertEqual(json.loads(store.get_string("panel-positions")),
                          {"DEL-1": "TOP", "0": "TOP"})
         store.reset("panel-positions")
-
-    def test_blur_strength(self):
-        row, store = self.component_item("Bulanıklık gücü")
-        self.assertEqual(row.get_value(), 30)
-        row.set_value(80)
-        self.assertEqual(effects.read(store.get_value("pipelines"), "unscaled_radius", 0), 80)
-        self.assertEqual(effects.read(store.get_value("pipelines"), "brightness", 0), 0.6)
-        store.reset("pipelines")
 
     def test_component_takes_over(self):
         calls = []

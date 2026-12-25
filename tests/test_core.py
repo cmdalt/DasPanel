@@ -11,7 +11,7 @@ from gi.repository import GLib
 
 os.environ["GSETTINGS_BACKEND"] = "memory"
 
-from atolye import catalog, components, effects, maintenance, profiles, scaffold, settings, shell, themes  # noqa: E402
+from atolye import catalog, components, maintenance, profiles, scaffold, settings, shell, themes  # noqa: E402
 
 
 class Buttons(unittest.TestCase):
@@ -83,22 +83,22 @@ class Components(unittest.TestCase):
         return {"state": float(state), "type": float(kind), "enabled": enabled}
 
     def test_status(self):
-        blur = components.BLUR
-        ours, old = blur.uuid, blur.original
-        self.assertFalse(components.status(blur, {}).available)
+        panel = components.PANEL
+        ours, old = panel.uuid, panel.original
+        self.assertFalse(components.status(panel, {}).available)
         # Ayrı eklenti çalışırken bileşen açık olarak işaretli olsa da çalışmaz.
         both = {ours: self.info(1, enabled=True), old: self.info(1, 2, True)}
-        self.assertEqual((components.status(blur, both).on, components.status(blur, both).separate),
+        self.assertEqual((components.status(panel, both).on, components.status(panel, both).separate),
                          (False, True))
         taken = {ours: self.info(1, enabled=True), old: self.info(2, 2)}
-        status = components.status(blur, taken)
+        status = components.status(panel, taken)
         self.assertTrue(status.on and status.removable and not status.separate)
         packaged = {ours: self.info(1), old: self.info(2, 1)}
-        self.assertFalse(components.status(blur, packaged).removable)
+        self.assertFalse(components.status(panel, packaged).removable)
         # Bu GNOME sürümünde çalışmayan ayrı eklenti engel değildir.
         stale = {ours: self.info(1), old: self.info(4, 2, True)}
-        self.assertTrue(components.status(blur, stale).on)
-        self.assertFalse(components.status(blur, taken, True).available)
+        self.assertTrue(components.status(panel, stale).on)
+        self.assertFalse(components.status(panel, taken, True).available)
 
     def test_monitors(self):
         self.assertEqual(components.read_monitors("{}", 48), 48)
@@ -116,23 +116,6 @@ class Components(unittest.TestCase):
             self.assertEqual(components.app_gap(components.app_margin(gap, 4), 4), gap)
         self.assertEqual(components.app_margin(8, 4), 0)
 
-    def test_effects(self):
-        before = GLib.Variant.parse(GLib.VariantType("a{sa{sv}}"), '''{
-            'a': {'name': <'A'>, 'effects': <[
-                <{'type': <'dual_kawase_blur'>, 'id': <'1'>, 'params': <{'unscaled_radius': <12>}>}>,
-                <{'type': <'color'>, 'id': <'2'>, 'params': <{'color': <(1.0, 1.0, 1.0, 0.5)>}>}>
-            ]>}, 'pipeline_default': {'name': <'V'>, 'effects': <[
-                <{'type': <'dual_kawase_blur'>, 'id': <'3'>, 'params': <{'brightness': <0.6>}>}>]>}}''',
-            None, None)
-        self.assertEqual(effects.read(before, "brightness", 1), 0.6)
-        self.assertEqual(effects.read(before, "unscaled_radius", 30), 12)
-        after = effects.write(before, "unscaled_radius", 50.0)
-        expected = before.unpack()
-        expected["a"]["effects"][0]["params"]["unscaled_radius"] = 50
-        expected["pipeline_default"]["effects"][0]["params"]["unscaled_radius"] = 50
-        self.assertEqual(after.unpack(), expected)
-        self.assertEqual(after.print_(True).count("<50>"), 2)
-        self.assertEqual(effects.write(after, "unscaled_radius", 12).get_type_string(), "a{sa{sv}}")
 
 
 class ShellBuild(unittest.TestCase):

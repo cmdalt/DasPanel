@@ -48,10 +48,9 @@ class Application(Adw.Application):
         about = Adw.AboutDialog(application_name="Atölye", application_icon=APP_ID, version=VERSION,
                         comments="Debian için GNOME özelleştirme ve geliştirme yardımcısı",
                         license_type=Gtk.License.GPL_3_0)
-        about.add_acknowledgement_section("Panel ve bulanıklık", (
+        about.add_acknowledgement_section("Panel", (
             "Dash to Panel: Jason DeRose, Charles Gagnon ve katkıcılar "
-            "https://github.com/home-sweet-gnome/dash-to-panel",
-            "Blur my Shell: aunetx ve katkıcılar https://github.com/aunetx/blur-my-shell"))
+            "https://github.com/home-sweet-gnome/dash-to-panel",))
         about.present(self.props.active_window)
 
 

@@ -1,4 +1,4 @@
-"""Atölye ile gelen GNOME Shell bileşenleri: panel, bulanıklık ve hareketler."""
+"""Atölye ile gelen GNOME Shell bileşenleri: panel, üst çubuk ve hareketler."""
 
 import json
 import os
@@ -20,8 +20,6 @@ class Component:
 
 PANEL = Component("panel", "atolye-panel@atolye.org", "Atölye Panel",
                   "dash-to-panel@jderose9.github.com", "Dash to Panel", "org.gnome.shell.extensions.dash-to-panel")
-BLUR = Component("blur", "atolye-blur@atolye.org", "Atölye Bulanıklık",
-                 "blur-my-shell@aunetx", "Blur my Shell", "org.gnome.shell.extensions.blur-my-shell")
 GESTURES = Component("gestures", "atolye-gestures@atolye.org", "Atölye Hareketler")
 TOPBAR = Component("topbar", "atolye-topbar@atolye.org", "Atölye Üst Çubuk",
                    schema="org.atolye.shell.topbar")
@@ -31,7 +29,7 @@ MAC = Component("mac", "atolye-macbar@atolye.org", "Atölye Mac Düzeni",
 START = Component("start", "atolye-start@atolye.org", "Atölye Başlat Menüsü",
                   "atolye-baslat@atolye.org", "Atölye Başlat", "org.gnome.shell.extensions.atolye-baslat")
 
-COMPONENTS = (PANEL, BLUR)  # kendi sayfası ve ayarları olanlar
+COMPONENTS = (PANEL,)  # kendi sayfası ve ayarları olanlar
 OWN = (GESTURES, TOPBAR, MAC, START)  # kaynağı shell/ altında olanlar
 UUIDS = frozenset(c.uuid for c in (*COMPONENTS, *OWN))
 
