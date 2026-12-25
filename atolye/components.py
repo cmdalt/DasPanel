@@ -80,6 +80,12 @@ def _monitors(text):
 APP_GAP = 8
 
 
+def full_order(saved, names):
+    """Kayıtlı sıra; bilinmeyen ve yinelenen adlar atılır, eksikler sona eklenir."""
+    known = [name for name in dict.fromkeys(saved) if name in names]
+    return known + [name for name in names if name not in known]
+
+
 def app_gap(margin, padding):
     return APP_GAP + 2 * (margin + padding)
 

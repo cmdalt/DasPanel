@@ -107,6 +107,9 @@ class Components(unittest.TestCase):
         self.assertEqual(json.loads(components.write_monitors('{"DEL-1": 40}', 52, 2)),
                          {"DEL-1": 52, "0": 52, "1": 52})
 
+    def test_full_order(self):
+        self.assertEqual(components.full_order(["b", "x", "b"], ["a", "b", "c"]), ["b", "a", "c"])
+
     def test_app_gap(self):
         self.assertEqual(components.app_gap(8, 4), 32)
         for gap in range(16, 82, 2):

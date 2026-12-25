@@ -178,14 +178,28 @@ def build_blur(output):
     finish(target, BLUR, 80, BLUR.original)
 
 
-def add_gaps(stylesheet, largest=60):
-    """Her aralık için bir sınıf. Boşluğun yarısı simgenin soluna, yarısı sağına konur."""
+def add_gaps(stylesheet, largest=60, edge=6):
+    """Her aralık için bir sınıf. Boşluğun yarısı simgenin soluna, yarısı sağına konur.
+
+    Son simge, küçük aralıklarda da ekranın kenarından en az edge piksel uzakta kalır.
+    """
     with stylesheet.open("a", encoding="utf-8") as css:
         for gap in range(largest + 1):
-            name = f".atolye-gap-{gap}"
-            css.write(f"{name} StIcon, {name} StLabel "
-                      f"{{ padding: 0 {gap - gap // 2}px 0 {gap // 2}px !important; }}\n")
-        css.write(".atolye-status .power-status StLabel { padding-left: 0 !important; }\n")
+            left, right = gap // 2, gap - gap // 2
+            name = f"#panel .atolye-gap-{gap}"
+            css.write(
+                f"{name}.atolye-status.atolye-status.panel-button StIcon, "
+                f"{name}.atolye-status.atolye-status.panel-button StLabel "
+                f"{{ padding: 0 {right}px 0 {left}px !important; }}\n"
+                f"{name}.atolye-status-clock.panel-button .clock "
+                f"{{ padding-left: 0 !important; padding-right: 0 !important; "
+                f"margin: 0 !important; }}\n"
+                f"{name}.atolye-status-clock.panel-button "
+                f"{{ -natural-hpadding: {max(right, 2)}px !important; "
+                f"-minimum-hpadding: {max(right, 2)}px !important; }}\n"
+                f"{name}.atolye-status-edge {{ padding-right: {max(edge - right, 0)}px; }}\n")
+        css.write("#panel .atolye-status.atolye-status.panel-button .power-status StLabel "
+                  "{ padding-left: 0 !important; }\n")
 
 
 def main():

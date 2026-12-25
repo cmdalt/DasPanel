@@ -28,6 +28,15 @@ const WIFI = 'atolye-mac-wifi';
 const SOUND = 'atolye-mac-sound';
 const POWER = 'atolye-mac-power';
 const SHUTDOWN = 'atolye-mac-shutdown';
+// status-order ayarındaki adlar
+const ORDER = {
+    'clock': 'dateMenu',
+    'wifi': WIFI,
+    'sound': SOUND,
+    'battery': POWER,
+    'control-center': 'quickSettings',
+    'shutdown': SHUTDOWN,
+};
 const STATUS_ROLES = [WIFI, SOUND, POWER, SHUTDOWN];
 // Mikrofon, kamera, konum ve ekran paylaşımı kullanılırken çubukta görünmeye devam eder.
 const KEPT_INDICATORS = ['_remoteAccess', '_camera', '_volumeInput', '_location', '_unsafeMode'];
@@ -99,7 +108,8 @@ class TopBar {
         this._arrange();
         // Kilit ekranından dönünce GNOME öğeleri kendi yerine koyar.
         Main.sessionMode.connectObject('updated', () => this._arrange(), this);
-        settings.connectObject('changed', () => this._apply(), this);
+        settings.connectObject('changed', () => this._apply(),
+            'changed::clock-in-status', () => this._arrange(), this);
         Main.overview.connectObject(
             'showing', () => this._applyStyle(),
             'hidden', () => this._applyStyle(), this);
@@ -151,11 +161,12 @@ class TopBar {
     _arrange() {
         const {activities, dateMenu} = Main.panel.statusArea;
         activities?.container.hide();
-        // Tarih, başka bir eklenti yerini değiştirmiş olsa da ortada durur.
-        const center = Main.panel._centerBox;
-        if (dateMenu && dateMenu.container.get_parent() !== center) {
+        // Tarih, başka bir eklenti yerini değiştirmiş olsa da seçilen yerde durur.
+        const box = this._settings.get_boolean('clock-in-status')
+            ? Main.panel._rightBox : Main.panel._centerBox;
+        if (dateMenu && dateMenu.container.get_parent() !== box) {
             dateMenu.container.get_parent()?.remove_child(dateMenu.container);
-            center.add_child(dateMenu.container);
+            box.add_child(dateMenu.container);
         }
         Main.messageTray.bannerAlignment = Clutter.ActorAlign.CENTER;
         this._apply();
@@ -314,7 +325,9 @@ class StatusButtons {
 
         this.arrange();
         Main.sessionMode.connectObject('updated', () => this.arrange(), this);
-        this._settings.connectObject('changed', () => this._apply(), this);
+        this._settings.connectObject('changed', () => this._apply(),
+            'changed::clock-in-status', () => this.arrange(),
+            'changed::status-order', () => this.arrange(), this);
         return true;
     }
 
@@ -468,11 +481,12 @@ class StatusButtons {
         return button;
     }
 
-    // Sıra: Wi-Fi, ses, pil, Denetim Merkezi, kapatma.
+    // Ayarda adı geçmeyenler varsayılan sırayla sona kalır.
     arrange() {
         const box = Main.panel._rightBox;
-        for (const role of [WIFI, SOUND, POWER, 'quickSettings', SHUTDOWN]) {
-            const container = Main.panel.statusArea[role]?.container;
+        const names = new Set([...this._settings.get_strv('status-order'), ...Object.keys(ORDER)]);
+        for (const name of names) {
+            const container = Main.panel.statusArea[ORDER[name]]?.container;
             if (container?.get_parent() === box)
                 box.set_child_above_sibling(container, null);
         }

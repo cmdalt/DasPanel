@@ -262,6 +262,24 @@ class Ui(unittest.TestCase):
         gsettings.reset("cursor-size")
         self.assertEqual(row.get_value(), 24)
 
+    def test_status_order(self):
+        if not settings.has_key(catalog.MAC_SCHEMA, "status-order"):
+            self.skipTest("Mac düzeni şeması derlenmemiş")
+        gsettings = settings.get_settings(catalog.MAC_SCHEMA)
+        page = self.window.stack.get_child_by_name("topbar")
+        row = next(r for r in children(page) if isinstance(r, Adw.ExpanderRow))
+
+        def shown():
+            return [r.get_title() for r in children(row) if isinstance(r, Adw.ActionRow)
+                    and r.get_title() != row.get_title()]
+        down = next(b for b in children(row) if isinstance(b, Gtk.Button)
+                    and b.get_tooltip_text() == "Wi-Fi: Aşağı taşı")
+        down.emit("clicked")
+        self.assertEqual(gsettings.get_strv("status-order")[:3], ["clock", "sound", "wifi"])
+        self.assertEqual(shown()[:3], ["Tarih ve saat", "Ses", "Wi-Fi"])
+        gsettings.reset("status-order")
+        self.assertEqual(shown()[:3], ["Tarih ve saat", "Wi-Fi", "Ses"])
+
     def test_page_link(self):
         self.window.show_page("panel")
         page = self.window.stack.get_child_by_name("panel")

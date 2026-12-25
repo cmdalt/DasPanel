@@ -1,9 +1,10 @@
-/* Aralık sınıfları (atolye-gap-0 … atolye-gap-60) derlenirken eklenir: tools/build_shell.py */
-.atolye-status {
+/* Aralık sınıfları (atolye-gap-0 … atolye-gap-60) derlenirken eklenir: tools/build_shell.py
+   Seçiciler, başka bir eklentinin çubuk için yazdığı kuralları geçecek kadar özeldir. */
+#panel .atolye-status.atolye-status.panel-button {
     -natural-hpadding: 0 !important;
     -minimum-hpadding: 0 !important;
     border-left-width: 0 !important;
     border-right-width: 0 !important;
 }
-.atolye-status StBoxLayout { spacing: 0 !important; }
-.atolye-status StIcon, .atolye-status StLabel { margin: 0 !important; }
+#panel .atolye-status.atolye-status.panel-button StBoxLayout { spacing: 0 !important; }
+#panel .atolye-status.atolye-status.panel-button StIcon, #panel .atolye-status.atolye-status.panel-button StLabel { margin: 0 !important; }

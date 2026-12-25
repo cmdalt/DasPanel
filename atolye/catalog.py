@@ -28,7 +28,7 @@ MAC_SCHEMA = MAC.schema
 @dataclass(frozen=True)
 class Item:
     kind: str  # switch, choice, spin, font, theme, accent, buttons, caps, xkb, wallpaper,
-    # monitor-choice, monitor-spin, effect, app-gap
+    # monitor-choice, monitor-spin, effect, app-gap, order
     schema: str
     key: str
     title: str
@@ -132,6 +132,14 @@ PAGES = (
             switch(MAC_SCHEMA, "show-battery", "Pil düğmesi"),
             switch(MAC_SCHEMA, "show-control-center", "Denetim Merkezi"),
             switch(MAC_SCHEMA, "show-shutdown", "Kapatma düğmesi"),
+            switch(MAC_SCHEMA, "clock-in-status", "Saati simgelerin yanına al",
+                   "Kapalıyken tarih ve saat ortada durur"),
+            Item("order", MAC_SCHEMA, "status-order", "Sağdaki simgelerin sırası",
+                 "Soldan sağa. Saat, yalnızca simgelerin yanındayken sıralanır", choices=(
+                     ("clock", "Tarih ve saat"), ("wifi", "Wi-Fi"), ("sound", "Ses"),
+                     ("battery", "Pil"), ("control-center", "Denetim Merkezi"),
+                     ("shutdown", "Kapatma"),
+                 )),
         ), "Atölye Panel kullanıyorsan Panel sayfasındaki “GNOME üst çubuğunu da göster” açık olmalı.",
            switch=(MAC, "Mac düzenini kullan",
                    "Üst panele ayrı düğmeler, alttaki panele İndirilenler ve çöp kutusu ekler")),
@@ -148,7 +156,7 @@ PAGES = (
         )),
         Group("Durum simgeleri", (
             Item("spin", TOPBAR_SCHEMA, "icon-spacing", "Simgelerin arası (piksel)",
-                 range=(0, 60, 1, 0)),
+                 "0 iken simgeler bitişik durur", range=(0, 60, 1, 0)),
         ), switch=(TOPBAR, "Simgelerin arasını ayarla",
                    "Üst çubukta ve Atölye Panel'de simgeleri eşit aralıkla dizer")),
     )),

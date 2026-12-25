@@ -7,6 +7,8 @@ import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';
 
 const STATUS_CLASS = 'atolye-status';
+const CLOCK_CLASS = 'atolye-status-clock'; // sağdaki simgelerin arasına alınmış saat
+const EDGE_CLASS = 'atolye-status-edge'; // son simge ekranın kenarına yapışmasın
 // Durum simgesi olmayan düğmeler: saat, Etkinlikler, eski uygulama menüsü ve Mac
 // düzeninin soldaki düğmeleri.
 const SKIPPED = ['dateMenu', 'activities', 'appMenu', 'atolye-mac-logo', 'atolye-mac-files'];
@@ -22,6 +24,9 @@ export default class AtolyeTopBar extends Extension {
             'extension-state-changed', () => this._followPanels(),
             'atolye-component-changed', () => this._followPanels(), this);
         this._apply();
+        this._edge = Main.panel._rightBox;
+        this._edge.add_style_class_name(EDGE_CLASS);
+        this._edge.add_style_class_name(this._gapClass);
         this._followPanels();
     }
 
@@ -34,12 +39,12 @@ export default class AtolyeTopBar extends Extension {
         for (const box of this._boxes)
             box.disconnectObject(this);
         this._boxes = null;
-        for (const button of this._marked) {
-            button.disconnectObject(this);
-            button.remove_style_class_name(STATUS_CLASS);
-            button.remove_style_class_name(this._gapClass);
-        }
+        for (const button of [...this._marked])
+            this._unmark(button);
         this._marked = null;
+        this._edge.remove_style_class_name(EDGE_CLASS);
+        this._edge.remove_style_class_name(this._gapClass);
+        this._edge = null;
         this._gapClass = null;
     }
 
@@ -59,7 +64,27 @@ export default class AtolyeTopBar extends Extension {
         return new Set([Main.panel, ...others].filter(panel => panel?.statusArea));
     }
 
+    _add(actor, styleClass) {
+        actor.add_style_class_name(styleClass);
+        actor.add_style_class_name(this._gapClass);
+        actor.connectObject('destroy', () => this._marked.delete(actor), this);
+        this._marked.add(actor);
+    }
+
+    _unmark(actor) {
+        actor.disconnectObject(this);
+        for (const name of [STATUS_CLASS, CLOCK_CLASS, this._gapClass])
+            actor.remove_style_class_name(name);
+        this._marked.delete(actor);
+    }
+
     _mark() {
+        const clock = Main.panel.statusArea.dateMenu;
+        const beside = clock?.container.get_parent() === Main.panel._rightBox;
+        if (beside && !this._marked.has(clock))
+            this._add(clock, CLOCK_CLASS);
+        else if (!beside && this._marked.has(clock))
+            this._unmark(clock);
         for (const panel of this._panels()) {
             for (const box of [panel._leftBox, panel._centerBox, panel._rightBox]) {
                 if (!box || this._boxes.has(box))
@@ -71,10 +96,7 @@ export default class AtolyeTopBar extends Extension {
             for (const [name, button] of Object.entries(panel.statusArea)) {
                 if (!button || SKIPPED.includes(name) || this._marked.has(button))
                     continue;
-                button.add_style_class_name(STATUS_CLASS);
-                button.add_style_class_name(this._gapClass);
-                button.connectObject('destroy', () => this._marked.delete(button), this);
-                this._marked.add(button);
+                this._add(button, STATUS_CLASS);
             }
         }
     }
@@ -86,7 +108,7 @@ export default class AtolyeTopBar extends Extension {
         this._gapClass = `atolye-gap-${this._settings.get_int('icon-spacing')}`;
         if (this._gapClass === old)
             return;
-        for (const button of this._marked) {
+        for (const button of [...this._marked, this._edge].filter(Boolean)) {
             button.remove_style_class_name(old);
             button.add_style_class_name(this._gapClass);
         }

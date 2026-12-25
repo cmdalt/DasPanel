@@ -238,6 +238,45 @@ def _app_gap(item, gsettings):
     return row
 
 
+def _order(item, gsettings):
+    """Açılan satırda, yukarı ve aşağı oklarıyla sıralanan liste."""
+    row = Adw.ExpanderRow()
+    titles = dict(item.choices)
+    rows = {}
+
+    def order():
+        return components.full_order(gsettings.get_strv(item.key), list(titles))
+
+    def move(name, step):
+        names = order()
+        index = names.index(name)
+        names.insert(index + step, names.pop(index))
+        gsettings.set_strv(item.key, names)
+
+    for name, title in item.choices:
+        child = Adw.ActionRow(title=title)
+        for icon, text, step in (("go-up-symbolic", "Yukarı taşı", -1),
+                                 ("go-down-symbolic", "Aşağı taşı", 1)):
+            button = Gtk.Button(icon_name=icon, tooltip_text=f"{title}: {text}",
+                                valign=Gtk.Align.CENTER, css_classes=["flat"])
+            button.connect("clicked", lambda *_, name=name, step=step: move(name, step))
+            child.add_suffix(button)
+            rows.setdefault(name, [child]).append(button)
+
+    def refresh():
+        names = order()
+        for name in names:
+            child, up, down = rows[name]
+            if child.get_parent():
+                row.remove(child)
+            row.add_row(child)
+            up.set_sensitive(name != names[0])
+            down.set_sensitive(name != names[-1])
+
+    _follow(row, gsettings, item.key, refresh)
+    return row
+
+
 def _font(item, gsettings):
     row = Adw.ActionRow()
     button = Gtk.FontDialogButton(dialog=Gtk.FontDialog(), valign=Gtk.Align.CENTER)
@@ -353,4 +392,5 @@ _BUILDERS = {
     "font": _font, "accent": _accent, "buttons": _buttons, "wallpaper": _wallpaper,
     "monitor-choice": _monitor_choice, "monitor-spin": _monitor_spin, "effect": _effect,
     "app-gap": _app_gap,
+    "order": _order,
 }
