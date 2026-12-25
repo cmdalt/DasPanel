@@ -229,6 +229,16 @@ class Ui(unittest.TestCase):
         page._show_frame()
         self.assertIsNotNone(page.picture.get_paintable())
 
+    def test_update_while_running(self):
+        self.window.check_version()
+        self.assertFalse(self.window.updated.get_revealed())
+        with mock.patch("atolye.ui.window.installed_version", return_value="99.0"):
+            self.window.check_version()
+        self.assertTrue(self.window.updated.get_revealed())
+        self.assertIn("99.0", self.window.updated.get_title())
+        self.window.check_version()
+        self.assertFalse(self.window.updated.get_revealed())
+
     def test_cursor_page(self):
         page = self.window.stack.get_child_by_name("cursor")
         before = page.picture.get_paintable()

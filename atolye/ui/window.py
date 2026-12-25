@@ -1,11 +1,15 @@
 """Ana pencere: solda bölümler, sağda seçilen sayfa."""
 
+import os
+import re
 import shutil
 import subprocess
+import sys
+from pathlib import Path
 
 from gi.repository import Adw, Gtk
 
-from .. import catalog, components, shell
+from .. import VERSION, catalog, components, shell
 from . import pages, rows
 from .bootpage import BootPage
 from .buttonpage import ButtonPage
@@ -23,6 +27,21 @@ def installed_shell_major():
     except (OSError, subprocess.TimeoutExpired):
         return None
     return shell.parse_major(done.stdout)
+
+
+def installed_version():
+    """Diskteki sürüm. Atölye açıkken paket yenilenirse çalışan sürümden farklı olur."""
+    try:
+        text = (Path(__file__).resolve().parents[1] / "__init__.py").read_text(encoding="utf-8")
+    except OSError:
+        return VERSION  # paket şu anda yenileniyor ya da kaldırılmış
+    match = re.search(r'^VERSION = "([^"]+)"', text, re.M)
+    return match[1] if match else VERSION
+
+
+def restart():
+    """Yeni sürümü aynı sürecin yerine başlatır."""
+    os.execv(sys.executable, (sys.executable, *sys.argv))
 
 
 class Window(Adw.ApplicationWindow):
@@ -61,6 +80,10 @@ class Window(Adw.ApplicationWindow):
         side.add_top_bar(header)
         main = Adw.ToolbarView(content=self.toasts)
         main.add_top_bar(Adw.HeaderBar())
+        self.updated = Adw.Banner(button_label="Yeniden başlat")
+        self.updated.connect("button-clicked", lambda *_: restart())
+        main.add_top_bar(self.updated)
+        self.connect("notify::is-active", lambda *_: self.check_version())
         self.page = Adw.NavigationPage(child=main, title="Atölye")
         self.split = Adw.NavigationSplitView(
             sidebar=Adw.NavigationPage(child=side, title="Atölye"), content=self.page)
@@ -72,6 +95,12 @@ class Window(Adw.ApplicationWindow):
         self.sidebar.connect("row-selected", lambda _b, row: row and self._show(row))
         self.sidebar.connect("row-activated", lambda *_: self.split.set_show_content(True))
         self.sidebar.select_row(self.sidebar.get_row_at_index(0))
+
+    def check_version(self):
+        """Açık kalan eski sürüm yeni ayarları göstermez; yeniden başlatmayı önerir."""
+        version = installed_version()
+        self.updated.set_title(f"Atölye {version} kuruldu. Yeni ayarlar yeniden başlatınca görünür.")
+        self.updated.set_revealed(version != VERSION)
 
     def _add(self, name, title, icon, widget):
         box = Gtk.Box(spacing=12, margin_top=10, margin_bottom=10, margin_start=4, margin_end=4)

@@ -41,6 +41,7 @@ class Application(Adw.Application):
         window = self.props.active_window or Window(self)
         if self.start_page in [name for name, _ in window.names]:
             window.show_page(self.start_page)
+        window.check_version()
         window.present()
 
     def _about(self, *_):
