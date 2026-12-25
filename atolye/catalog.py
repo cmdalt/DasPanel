@@ -240,7 +240,8 @@ COMPONENT_PAGES = (
             Item("choice", PANEL, "atolye-group-position", "Grubun yeri", choices=(
                 ("left", "Solda"), ("center", "Ortada"), ("right", "Sağda"),
             ), panels="merged"),
-            Item("order", MAC_SCHEMA, "group-order", "Grubun sırası", "Soldan sağa", choices=(
+            Item("order", MAC_SCHEMA, "group-order", "Grubun sırası",
+                 "Soldan sağa, menüdeki satır için de geçerlidir", choices=(
                 ("start", "Kullanıcı (başlat düğmesi)"), ("search", "Arama kutusu"),
                 ("settings", "Ayarlar düğmesi"), ("shutdown", "Kapatma düğmesi"),
                 ("files", "Files menüsü"), ("apps", "Uygulamalar"),
@@ -253,18 +254,21 @@ COMPONENT_PAGES = (
                    "Tıklayınca başlat menüsü açılır. Kapalıyken yerinde dokuz nokta durur"),
             Item("spin", USER, "panel-photo-size", "Fotoğrafın boyutu (piksel)",
                  "Panele sığmazsa küçülür", range=(16, 96, 2, 0)),
-            Item("spin", MAC_SCHEMA, "search-width", "Arama kutusunun genişliği (piksel)",
-                 "Panele sığmazsa daralır", range=(120, 600, 10, 0)),
-            Item("choice", MAC_SCHEMA, "row-position", "Yeri",
-                 "Kullanıcı, arama, ayarlar ve kapatma birlikte taşınır", choices=(
+            Item("choice", MAC_SCHEMA, "row-place", "Arama, ayarlar ve kapatma",
+                 choices=(("menu", "Başlat menüsünün altında"), ("panel", "Panelde"))),
+            Item("spin", MAC_SCHEMA, "search-width", "Paneldeki aramanın genişliği (piksel)",
+                 "Arama paneldeyken geçerlidir, sığmazsa daralır", range=(120, 600, 10, 0)),
+            Item("choice", MAC_SCHEMA, "row-position", "Paneldeki yeri",
+                 "Kullanıcı düğmesi ve paneldeyse diğerleri birlikte taşınır", choices=(
                      ("group", "Uygulamalarla aynı grupta"), ("left", "Ayrı, en solda"),
                      ("right", "Ayrı, sağdaki simgelerin yanında"),
                  ), panels="merged"),
             switch(MAC_SCHEMA, "show-start", "Kullanıcı (başlat düğmesi)"),
             switch(MAC_SCHEMA, "show-search", "Arama kutusu"),
             switch(MAC_SCHEMA, "show-settings", "Ayarlar düğmesi"),
+            switch(MAC_SCHEMA, "show-lock", "Kilitleme düğmesi", "Yalnızca menüde bulunur"),
             switch(MAC_SCHEMA, "show-shutdown", "Kapatma düğmesi"),
-        ), "Mac düzeni açıkken panelde durur. Fotoğraf yalnızca panelde kullanılır, "
+        ), "Mac düzeni açıkken geçerlidir. Fotoğraf yalnızca panelde kullanılır, "
            "giriş ekranındaki hesap fotoğrafın değişmez."),
         Group("Düğmeler", (
             Item("spin", MAC_SCHEMA, "bar-height", "Üst panelin kalınlığı (piksel)",

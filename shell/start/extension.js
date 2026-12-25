@@ -13,6 +13,7 @@ import * as AppFavorites from 'resource:///org/gnome/shell/ui/appFavorites.js';
 import * as BoxPointer from 'resource:///org/gnome/shell/ui/boxpointer.js';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import * as PopupMenu from 'resource:///org/gnome/shell/ui/popupMenu.js';
+import * as SystemActions from 'resource:///org/gnome/shell/misc/systemActions.js';
 import {ensureActorVisibleInScrollView} from 'resource:///org/gnome/shell/misc/animationUtils.js';
 
 import {GuardedExtension} from './guard.js';
@@ -25,9 +26,11 @@ const MAX_DOCUMENTS = 4;
 const ROW_HEIGHT = 104;
 const DOCUMENT_HEIGHT = 38;
 const DOCUMENTS_TITLE_HEIGHT = 44;
-// Menünün listeler dışında kalan bölümü: başlık ve boşluklar; arama panelde değilse o da
+// Menünün listeler dışında kalan bölümü: başlık ve boşluklar; alt satır varsa o da
 const CHROME_HEIGHT = 104;
-const SEARCH_HEIGHT = 56;
+const BOTTOM_HEIGHT = 58;
+// Alt satır; Mac düzeni açıkken içeriğini ve sırasını o belirler.
+const BOTTOM_ROW = ['search', 'settings', 'lock', 'shutdown'];
 // Panelin kendi tutma bayrakları 1, 2 ve 4; bizimki onlarla çakışmasın.
 const HOLD_START_MENU = 8;
 // Atölye Mac Stili açıksa menü dock yerine üst çubuktaki bu düğmeden açılır.
@@ -166,8 +169,9 @@ class StartMenu {
         const scale = St.ThemeContext.get_for_stage(global.stage).scale_factor;
         const search = this._panelSearch();
         this._field = search?.searchEntry ?? this._entry;
-        this._entry.visible = !search;
-        this._room = Math.floor(area.height / scale) - CHROME_HEIGHT - (search ? 0 : SEARCH_HEIGHT);
+        this._arrangeBottom(!search);
+        this._room = Math.floor(area.height / scale) - CHROME_HEIGHT -
+            (this._bottom.visible ? BOTTOM_HEIGHT : 0);
         this._field.set_text('');
         this._field.clutter_text.connectObject('text-changed', () => this._onSearchChanged(),
             'activate', () => this._results[0]?.(), this);
@@ -195,7 +199,7 @@ class StartMenu {
             this.menu.setSourceAlignment(this.button.mapped ? 0.5 : 0);
             this.menu._boxPointer.setPosition(this.button.mapped ? this.button : this._panel, 0);
         }
-        this._field.grab_key_focus();
+        (this._field.mapped ? this._field : this.menu.actor).grab_key_focus();
     }
 
     // Aramaya basılınca; menü zaten açıksa yazmaya devam edilir.
@@ -255,8 +259,12 @@ class StartMenu {
                 this.menu.close(BoxPointer.PopupAnimation.FULL);
                 return Clutter.EVENT_STOP;
             }
-            if ([Clutter.KEY_Down, Clutter.KEY_Tab].includes(symbol) && this._field.contains(focus)) {
-                this.menu.actor.navigate_focus(null, St.DirectionType.TAB_FORWARD, false);
+            // Listeye geçiş. Kutu menünün içindeyse Tab yanındaki düğmelere gider.
+            const enter = [Clutter.KEY_Down, Clutter.KEY_Up];
+            if (this._field !== this._entry)
+                enter.push(Clutter.KEY_Tab);
+            if (enter.includes(symbol) && (this._field.contains(focus) || focus === this.menu.actor)) {
+                this._content.navigate_focus(null, St.DirectionType.TAB_FORWARD, false);
                 return Clutter.EVENT_STOP;
             }
             return Clutter.EVENT_PROPAGATE;
@@ -298,7 +306,6 @@ class StartMenu {
             primary_icon: new St.Icon({icon_name: 'edit-find-symbolic', icon_size: 16}),
         });
         this._field = this._entry;
-        root.add_child(this._entry);
 
         const header = new St.BoxLayout({style_class: 'baslat-header'});
         this._title = new St.Label({
@@ -324,8 +331,10 @@ class StartMenu {
         root.add_child(this._scroll);
         this._documents = vertical({style_class: 'baslat-documents'});
         root.add_child(this._documents);
+        root.add_child(this._buildBottom());
 
-        // Bir kutucuk odaktayken yazmaya başlanırsa harf aramaya gider.
+        // Bir kutucuk odaktayken yazmaya başlanırsa harf aramaya gider. Arama kapatılmış
+        // olsa da o an görünür.
         this.menu.actor.connect('key-press-event', (_actor, event) => {
             const char = event.get_key_unicode();
             const modifiers = event.get_state() &
@@ -333,11 +342,64 @@ class StartMenu {
             if (modifiers || !char || !/[\p{L}\p{N}]/u.test(char) ||
                 this._field.contains(global.stage.get_key_focus()))
                 return Clutter.EVENT_PROPAGATE;
+            if (this._field === this._entry) {
+                this._entry.show();
+                this._space.hide();
+                this._bottom.show();
+            }
             this._field.grab_key_focus();
             this._field.clutter_text.set_text(this._field.get_text() + char);
             this._field.clutter_text.set_cursor_position(-1);
             return Clutter.EVENT_STOP;
         });
+    }
+
+    // Arama, ayarlar, kilit ve kapatma; menünün en altında, panele en yakın yerde.
+    _buildBottom() {
+        const button = (icon, label, callback) => {
+            const actor = new St.Button({
+                style_class: 'baslat-icon-button',
+                can_focus: true,
+                accessible_name: label,
+                y_align: Clutter.ActorAlign.CENTER,
+                child: new St.Icon({icon_name: icon}),
+            });
+            actor.connect('clicked', () => callback(actor));
+            return actor;
+        };
+        this._bottomItems = {
+            search: this._entry,
+            settings: button('emblem-system-symbolic', 'Ayarlar',
+                () => this._launchId('org.gnome.Settings.desktop')),
+            lock: button('system-lock-screen-symbolic', 'Kilitle', () => {
+                this.menu.close(BoxPointer.PopupAnimation.NONE);
+                SystemActions.getDefault().activateLockScreen();
+            }),
+            shutdown: button('system-shutdown-symbolic', 'Kapat ya da yeniden başlat',
+                actor => this._openPowerMenu(actor)),
+        };
+        this._bottom = new St.BoxLayout({style_class: 'baslat-bottom'});
+        Object.values(this._bottomItems).forEach(actor => this._bottom.add_child(actor));
+        // Arama kapalıyken düğmeler sağda durur.
+        this._space = new St.Widget({x_expand: true});
+        this._bottom.add_child(this._space);
+        return this._bottom;
+    }
+
+    // Satır panele alındıysa ama bu ekranın panelinde arama yoksa yalnızca arama kalır.
+    _arrangeBottom(needsSearch) {
+        let names = Main.panel.statusArea[TOP_BAR_ROLE]?.menuRow?.() ?? BOTTOM_ROW;
+        if (!names.length && needsSearch)
+            names = ['search'];
+        SystemActions.getDefault().forceUpdate();
+        this._bottom.set_child_at_index(this._space, 0);
+        for (const [name, actor] of Object.entries(this._bottomItems)) {
+            actor.visible = names.includes(name) &&
+                (name !== 'lock' || SystemActions.getDefault().can_lock_screen);
+        }
+        names.forEach(name => this._bottom.set_child_above_sibling(this._bottomItems[name], null));
+        this._space.visible = !this._entry.visible;
+        this._bottom.visible = names.length > 0;
     }
 
     _clear() {
@@ -630,8 +692,27 @@ class StartMenu {
         this._refreshId ||= GLib.idle_add(GLib.PRIORITY_DEFAULT_IDLE, () => {
             this._refreshId = 0;
             this._showPage('pinned');
-            this._field.grab_key_focus();
+            (this._field.mapped ? this._field : this.menu.actor).grab_key_focus();
             return GLib.SOURCE_REMOVE;
+        });
+    }
+
+    _openPowerMenu(source) {
+        const actions = SystemActions.getDefault();
+        actions.forceUpdate();
+        this._openSubMenu(source, St.Side.BOTTOM, menu => {
+            const add = (label, allowed, activate) => {
+                if (!allowed)
+                    return;
+                menu.addAction(label, () => {
+                    this.menu.close(BoxPointer.PopupAnimation.NONE);
+                    activate();
+                });
+            };
+            add('Uyku', actions.can_suspend, () => actions.activateSuspend());
+            add('Oturumu kapat', actions.can_logout, () => actions.activateLogout());
+            add('Yeniden başlat', actions.can_restart, () => actions.activateRestart());
+            add('Kapat', actions.can_power_off, () => actions.activatePowerOff());
         });
     }
 

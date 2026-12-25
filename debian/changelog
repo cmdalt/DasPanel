@@ -1,3 +1,10 @@
+atolye (0.15.0) unstable; urgency=medium
+
+  * Search, settings, lock and power are back in the start menu, now in its
+    bottom row next to the panel. A setting puts them on the panel instead.
+
+ -- Atolye Developers <atolye@localhost>  Fri, 25 Dec 2026 17:20:00 +0000
+
 atolye (0.14.0) unstable; urgency=medium
 
   * The user photo, a search box, settings and power now sit on the panel.

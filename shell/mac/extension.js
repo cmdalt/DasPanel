@@ -50,6 +50,8 @@ const GROUP_NAMES = ['start', 'search', 'settings', 'shutdown', 'files', 'apps',
 // row-position ayarıyla uygulamalardan ayrılabilenler
 const ROW = ['start', 'search', 'settings', 'shutdown'];
 const SEARCH_HEIGHT = 38;
+// row-place ayarı menu iken panelde görünmeyen, başlat menüsünün altında duranlar
+const MENU_ROLES = [SEARCH, SETTINGS, SHUTDOWN];
 const STATUS_ROLES = [WIFI, POWER, SHUTDOWN];
 // Mikrofon, kamera, konum ve ekran paylaşımı kullanılırken çubukta görünmeye devam eder.
 const KEPT_INDICATORS = ['_remoteAccess', '_camera', '_volumeInput', '_location', '_unsafeMode'];
@@ -90,12 +92,16 @@ function order(settings, key, names) {
     return known;
 }
 
+function inMenu(settings) {
+    return settings.get_string('row-place') === 'menu';
+}
+
 // Düğmelerin kendi görünürlüğü donanıma bağlı olabilir; bu yüzden kapsayıcıları gizlenir.
 function applyVisibility(settings, keys) {
     for (const [role, key] of Object.entries(keys)) {
         const container = Main.panel.statusArea[role]?.container;
         if (container)
-            container.visible = settings.get_boolean(key);
+            container.visible = settings.get_boolean(key) && !(inMenu(settings) && MENU_ROLES.includes(role));
     }
 }
 
@@ -138,6 +144,8 @@ class TopBar {
         const start = new St.Bin({y_align: Clutter.ActorAlign.CENTER});
         this._addButton(LOGO, 0, 'left', 'Başlat', start, () => this._openStart());
         this._fillStart(start);
+        // Başlat menüsü alt satırında ne duracağını buradan öğrenir.
+        Main.panel.statusArea[LOGO].menuRow = () => this._menuRow();
         user.connectObject('changed::photo-on-panel', () => this._fillStart(start),
             'changed::panel-photo-size', () => this._fitHeight(), start);
         this._addSearch();
@@ -176,6 +184,16 @@ class TopBar {
             box.connectObject('child-added', (_box, child) => this._quieten(child), this);
             box.get_children().forEach(child => this._quieten(child));
         }
+    }
+
+    // Sıra paneldeki öğelerinkiyle aynıdır, kilit kapatmanın önünde durur.
+    _menuRow() {
+        if (!inMenu(this._settings))
+            return [];
+        return order(this._settings, 'group-order', GROUP_NAMES)
+            .flatMap(name => name === 'shutdown' ? ['lock', name] : [name])
+            .filter(name => ['search', 'settings', 'lock', 'shutdown'].includes(name) &&
+                this._settings.get_boolean(`show-${name}`));
     }
 
     // Başlat düğmesinde kullanıcının fotoğrafı ya da dokuz nokta durur.
@@ -506,7 +524,7 @@ class StatusButtons {
     }
 
     _hideShutdownItem() {
-        if (this._settings.get_boolean('show-shutdown'))
+        if (this._settings.get_boolean('show-shutdown') && !inMenu(this._settings))
             this._shutdownItem?.hide();
     }
 

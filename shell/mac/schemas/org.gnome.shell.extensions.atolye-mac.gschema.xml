@@ -24,6 +24,12 @@
     <key name="show-shutdown" type="b"><default>true</default><summary>Kapatma düğmesi</summary></key>
     <key name="show-search" type="b"><default>true</default><summary>Arama kutusu</summary></key>
     <key name="show-settings" type="b"><default>true</default><summary>Ayarlar düğmesi</summary></key>
+    <key name="show-lock" type="b"><default>true</default><summary>Menüdeki kilitleme düğmesi</summary></key>
+    <key name="row-place" type="s">
+      <choices><choice value='menu'/><choice value='panel'/></choices>
+      <default>'menu'</default>
+      <summary>Arama, ayarlar ve kapatma başlat menüsünün altında ya da panelde dursun</summary>
+    </key>
     <key name="search-width" type="i">
       <range min="120" max="600"/>
       <default>280</default>
