@@ -38,17 +38,23 @@ export default class AtolyeTopBar extends Extension {
         this._settings = this.getSettings();
         this._settings.connectObject('changed::icon-spacing', () => this._apply(), this);
         this._marked = new Set();
-        for (const box of [Main.panel._leftBox, Main.panel._centerBox, Main.panel._rightBox])
-            box.connectObject('child-added', () => this._mark(), this);
-        this._mark();
+        this._boxes = new Set();
+        // Alttaki panel sonradan açılabilir ya da ekran değişince yeniden kurulabilir.
+        Main.extensionManager.connectObject('extension-state-changed',
+            () => this._followPanels(), this);
+        this._followPanels();
         this._apply();
     }
 
     disable() {
         this._settings.disconnectObject(this);
         this._settings = null;
-        for (const box of [Main.panel._leftBox, Main.panel._centerBox, Main.panel._rightBox])
+        Main.extensionManager.disconnectObject(this);
+        this._dtp?.disconnect(this._createdId);
+        this._dtp = null;
+        for (const box of this._boxes)
             box.disconnectObject(this);
+        this._boxes = null;
         for (const button of this._marked) {
             button.disconnectObject(this);
             button.remove_style_class_name(STATUS_CLASS);
@@ -57,13 +63,38 @@ export default class AtolyeTopBar extends Extension {
         this._unload();
     }
 
+    // Atölye Panel (ya da Dash to Panel) panellerini kurunca haber verir.
+    _followPanels() {
+        const dtp = global.dashToPanel ?? null;
+        if (dtp !== this._dtp) {
+            this._dtp = dtp;
+            this._createdId = dtp?.connect('panels-created', () => this._mark());
+        }
+        this._mark();
+    }
+
+    // GNOME'un üst çubuğu ve varsa ekranlardaki diğer paneller.
+    _panels() {
+        const others = (global.dashToPanel?.panels ?? []).map(({panel}) => panel);
+        return new Set([Main.panel, ...others].filter(panel => panel?.statusArea));
+    }
+
     _mark() {
-        for (const [name, button] of Object.entries(Main.panel.statusArea)) {
-            if (!button || SKIPPED.includes(name) || this._marked.has(button))
-                continue;
-            button.add_style_class_name(STATUS_CLASS);
-            button.connectObject('destroy', () => this._marked.delete(button), this);
-            this._marked.add(button);
+        for (const panel of this._panels()) {
+            for (const box of [panel._leftBox, panel._centerBox, panel._rightBox]) {
+                if (!box || this._boxes.has(box))
+                    continue;
+                box.connectObject('child-added', () => this._mark(),
+                    'destroy', () => this._boxes.delete(box), this);
+                this._boxes.add(box);
+            }
+            for (const [name, button] of Object.entries(panel.statusArea)) {
+                if (!button || SKIPPED.includes(name) || this._marked.has(button))
+                    continue;
+                button.add_style_class_name(STATUS_CLASS);
+                button.connectObject('destroy', () => this._marked.delete(button), this);
+                this._marked.add(button);
+            }
         }
     }
 

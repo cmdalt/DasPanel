@@ -69,6 +69,19 @@ def _monitors(text):
     return values if isinstance(values, dict) else {}
 
 
+# Panel, uygulama simgesinin iki yanına kenar payı ve iç boşluk koyar; işaretler için de
+# her yanda 4 piksel ayırır. İki simgenin arası bunların toplamıdır.
+APP_GAP = 8
+
+
+def app_gap(margin, padding):
+    return APP_GAP + 2 * (margin + padding)
+
+
+def app_margin(gap, padding):
+    return max(0, round((gap - APP_GAP) / 2) - padding)
+
+
 # GNOME Shell'in ListExtensions yanıtından bileşenin durumu.
 
 ACTIVE, ERROR, OUT_OF_DATE = 1, 3, 4

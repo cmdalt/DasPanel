@@ -229,6 +229,23 @@ class Ui(unittest.TestCase):
         page._show_frame()
         self.assertIsNotNone(page.picture.get_paintable())
 
+    def test_app_gap(self):
+        page = self.window.stack.get_child_by_name("panel")
+        found = [r for r in children(page) if isinstance(r, Adw.SpinRow)
+                 and r.get_title().startswith("Uygulama simgelerinin arası")]
+        if not found:
+            self.skipTest("panel şeması derlenmemiş")
+        row, panel = found[0], settings.get_settings(catalog.PANEL)
+        self.assertEqual((row.get_value(), row.get_adjustment().get_lower()), (32, 16))
+        row.set_value(20)
+        self.assertEqual(panel.get_int("appicon-margin"), 2)
+        panel.set_int("appicon-padding", 0)  # kenar payı aynı kalır, aralık daralır
+        self.assertEqual((row.get_value(), row.get_adjustment().get_lower()), (12, 8))
+        self.assertEqual(panel.get_int("appicon-margin"), 2)
+        panel.reset("appicon-padding")
+        panel.reset("appicon-margin")
+        self.assertEqual(row.get_value(), 32)
+
     def test_page_link(self):
         self.window.show_page("panel")
         page = self.window.stack.get_child_by_name("panel")

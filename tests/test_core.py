@@ -107,6 +107,12 @@ class Components(unittest.TestCase):
         self.assertEqual(json.loads(components.write_monitors('{"DEL-1": 40}', 52, 2)),
                          {"DEL-1": 52, "0": 52, "1": 52})
 
+    def test_app_gap(self):
+        self.assertEqual(components.app_gap(8, 4), 32)
+        for gap in range(16, 82, 2):
+            self.assertEqual(components.app_gap(components.app_margin(gap, 4), 4), gap)
+        self.assertEqual(components.app_margin(8, 4), 0)
+
     def test_effects(self):
         before = GLib.Variant.parse(GLib.VariantType("a{sa{sv}}"), '''{
             'a': {'name': <'A'>, 'effects': <[

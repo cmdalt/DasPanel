@@ -26,7 +26,7 @@ TOPBAR_SCHEMA = TOPBAR.schema
 @dataclass(frozen=True)
 class Item:
     kind: str  # switch, choice, spin, font, theme, accent, buttons, caps, xkb, wallpaper,
-    # monitor-choice, monitor-spin, effect
+    # monitor-choice, monitor-spin, effect, app-gap
     schema: str
     key: str
     title: str
@@ -129,7 +129,7 @@ PAGES = (
             Item("spin", TOPBAR_SCHEMA, "icon-spacing", "Simgelerin arası (piksel)",
                  range=(0, 60, 1, 0)),
         ), switch=(TOPBAR, "Simgelerin arasını ayarla",
-                   "Wi-Fi, ses, pil ve diğer simgeleri eşit aralıkla dizer")),
+                   "Üst çubukta ve Atölye Panel'de simgeleri eşit aralıkla dizer")),
         Group("Davranış", (
             switch(IFACE, "enable-animations", "Animasyonlar"),
             switch(IFACE, "enable-hot-corners", "Etkin köşe",
@@ -246,6 +246,11 @@ COMPONENT_PAGES = (
         ), "Konum, kalınlık, uzunluk ve hizalama tüm ekranlara uygulanır.",
            link=("desktop", "Üst çubuk ayarları",
                  "Saat, tarih, pil yüzdesi ve durum simgelerinin aralığı")),
+        Group("Simge aralığı", (
+            Item("app-gap", PANEL, "appicon-margin", "Uygulama simgelerinin arası (piksel)",
+                 "Daha da sıklaştırmak için “Simge iç boşluğu” değerini düşür",
+                 range=(8, 80, 2, 0)),
+        ), "Paneldeki durum simgeleri, Üst çubuk ayarlarında seçilen aralığı kullanır."),
         Group("Görünüm", (
             switch(PANEL, "trans-use-custom-opacity", "Saydamlığı kendin ayarla",
                    "Paneldeki bulanıklığın görünmesi için aç ve opaklığı düşür"),
@@ -256,7 +261,6 @@ COMPONENT_PAGES = (
                  range=(0, 100, 2, 0)),
             Item("spin", PANEL, "global-border-radius", "Köşe yuvarlaklığı",
                  range=(0, 5, 1, 0)),
-            Item("spin", PANEL, "appicon-margin", "Simge aralığı", range=(0, 32, 1, 0)),
             Item("spin", PANEL, "appicon-padding", "Simge iç boşluğu", range=(0, 32, 1, 0)),
         )),
         Group("Uygulamalar", (

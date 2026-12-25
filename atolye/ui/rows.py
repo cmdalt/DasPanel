@@ -182,6 +182,24 @@ def _effect(item, gsettings):
             item.key, effects.write(gsettings.get_value(item.key), item.parameter, value)))
 
 
+def _app_gap(item, gsettings):
+    """Kenar payını, simgelerin arasında görünen uzaklık olarak gösterir."""
+    def padding():
+        return gsettings.get_int("appicon-padding")
+
+    row = _number(item, gsettings,
+                  lambda: components.app_gap(gsettings.get_int(item.key), padding()),
+                  lambda value: gsettings.set_int(
+                      item.key, components.app_margin(value, padding())))
+
+    def padding_changed():
+        row.get_adjustment().set_lower(components.app_gap(0, padding()))
+        row.set_value(components.app_gap(gsettings.get_int(item.key), padding()))
+
+    _follow(row, gsettings, "appicon-padding", padding_changed)
+    return row
+
+
 def _font(item, gsettings):
     row = Adw.ActionRow()
     button = Gtk.FontDialogButton(dialog=Gtk.FontDialog(), valign=Gtk.Align.CENTER)
@@ -296,4 +314,5 @@ _BUILDERS = {
     "switch": _switch, "choice": _choice, "theme": _theme, "caps": _caps, "xkb": _xkb, "spin": _spin,
     "font": _font, "accent": _accent, "buttons": _buttons, "wallpaper": _wallpaper,
     "monitor-choice": _monitor_choice, "monitor-spin": _monitor_spin, "effect": _effect,
+    "app-gap": _app_gap,
 }
