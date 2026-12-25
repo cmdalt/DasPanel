@@ -160,8 +160,17 @@ class ShellBuild(unittest.TestCase):
                          (components.TOPBAR.uuid, components.TOPBAR.schema))
         self.assertTrue(settings.has_key(components.TOPBAR.schema, "icon-spacing"))
 
+    def test_own_components(self):
+        for component in components.OWN:
+            folder = self.root / component.uuid
+            data = json.loads((folder / "metadata.json").read_text(encoding="utf-8"))
+            self.assertEqual((data["uuid"], data["name"], data.get("atolye-original", "")),
+                             (component.uuid, component.title, component.original))
+            self.assertEqual((folder / "guard.js").is_file(), bool(component.original))
+
     def test_every_component_setting_exists(self):
-        for page in catalog.COMPONENT_PAGES:
+        topbar = [page for page in catalog.PAGES if page.name == "topbar"]
+        for page in (*catalog.COMPONENT_PAGES, *topbar):
             for group in page.groups:
                 for item in group.items:
                     self.assertTrue(settings.has_key(item.schema, item.key), item.id)

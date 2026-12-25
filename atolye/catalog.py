@@ -7,7 +7,8 @@ Sistemdeki GNOME sürümünde bulunmayan anahtarlar arayüzde gösterilmez.
 
 from dataclasses import dataclass
 
-from .components import BLUR as BLUR_COMPONENT, GESTURES, PANEL as PANEL_COMPONENT, TOPBAR
+from .components import BLUR as BLUR_COMPONENT, GESTURES, MAC, PANEL as PANEL_COMPONENT, START, \
+    TOPBAR
 
 IFACE = "org.gnome.desktop.interface"
 WM = "org.gnome.desktop.wm.preferences"
@@ -21,6 +22,7 @@ SHELL = "org.gnome.shell"
 PANEL = PANEL_COMPONENT.schema
 BLUR = BLUR_COMPONENT.schema
 TOPBAR_SCHEMA = TOPBAR.schema
+MAC_SCHEMA = MAC.schema
 
 
 @dataclass(frozen=True)
@@ -116,8 +118,27 @@ PAGES = (
                    ("medium", "Orta"), ("full", "Tam")),
         )),
     )),
-    Page("desktop", "Üst çubuk ve masaüstü", "video-display-symbolic", (
-        Group("Üst çubuk", (
+    Page("topbar", "Üst panel", "focus-top-bar-symbolic", (
+        Group("Mac düzeni", (
+            Item("spin", MAC_SCHEMA, "bar-height", "Kalınlık (piksel)", range=(24, 64, 1, 0)),
+            switch(MAC_SCHEMA, "custom-opacity", "Saydamlığı kendin ayarla"),
+            Item("spin", MAC_SCHEMA, "bar-opacity", "Opaklık",
+                 "0 tamamen saydam, 1 tamamen dolu", range=(0, 1, 0.05, 2)),
+            switch(MAC_SCHEMA, "show-start", "Başlat düğmesi"),
+            switch(MAC_SCHEMA, "show-files", "Files menüsü"),
+            switch(MAC_SCHEMA, "show-clock", "Tarih ve saat"),
+            switch(MAC_SCHEMA, "show-wifi", "Wi-Fi düğmesi"),
+            switch(MAC_SCHEMA, "show-sound", "Ses düğmesi"),
+            switch(MAC_SCHEMA, "show-battery", "Pil düğmesi"),
+            switch(MAC_SCHEMA, "show-control-center", "Denetim Merkezi"),
+            switch(MAC_SCHEMA, "show-shutdown", "Kapatma düğmesi"),
+        ), "Atölye Panel kullanıyorsan Panel sayfasındaki “GNOME üst çubuğunu da göster” açık olmalı.",
+           switch=(MAC, "Mac düzenini kullan",
+                   "Üst panele ayrı düğmeler, alttaki panele İndirilenler ve çöp kutusu ekler")),
+        Group("Başlat menüsü", (), switch=(
+            START, "Başlat menüsünü kullan",
+            "Super tuşu ve başlat düğmesiyle açılır, Atölye Panel açıkken çalışır")),
+        Group("Saat ve pil", (
             switch(IFACE, "clock-show-weekday", "Haftanın günü"),
             switch(IFACE, "clock-show-date", "Tarih"),
             switch(IFACE, "clock-show-seconds", "Saniye"),
@@ -130,6 +151,8 @@ PAGES = (
                  range=(0, 60, 1, 0)),
         ), switch=(TOPBAR, "Simgelerin arasını ayarla",
                    "Üst çubukta ve Atölye Panel'de simgeleri eşit aralıkla dizer")),
+    )),
+    Page("desktop", "Masaüstü", "video-display-symbolic", (
         Group("Davranış", (
             switch(IFACE, "enable-animations", "Animasyonlar"),
             switch(IFACE, "enable-hot-corners", "Etkin köşe",
@@ -244,13 +267,13 @@ COMPONENT_PAGES = (
             switch(PANEL, "multi-monitors", "Tüm ekranlarda göster"),
             switch(PANEL, "stockgs-keep-top-panel", "GNOME üst çubuğunu da göster"),
         ), "Konum, kalınlık, uzunluk ve hizalama tüm ekranlara uygulanır.",
-           link=("desktop", "Üst çubuk ayarları",
-                 "Saat, tarih, pil yüzdesi ve durum simgelerinin aralığı")),
+           link=("topbar", "Üst panel ayarları",
+                 "Mac düzeni, başlat menüsü, saat, pil ve durum simgelerinin aralığı")),
         Group("Simge aralığı", (
             Item("app-gap", PANEL, "appicon-margin", "Uygulama simgelerinin arası (piksel)",
                  "Daha da sıklaştırmak için “Simge iç boşluğu” değerini düşür",
                  range=(8, 80, 2, 0)),
-        ), "Paneldeki durum simgeleri, Üst çubuk ayarlarında seçilen aralığı kullanır."),
+        ), "Paneldeki durum simgeleri, Üst panel sayfasında seçilen aralığı kullanır."),
         Group("Görünüm", (
             switch(PANEL, "trans-use-custom-opacity", "Saydamlığı kendin ayarla",
                    "Paneldeki bulanıklığın görünmesi için aç ve opaklığı düşür"),

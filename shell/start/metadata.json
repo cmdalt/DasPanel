@@ -1,0 +1,9 @@
+{
+  "uuid": "atolye-start@atolye.org",
+  "name": "Atölye Başlat Menüsü",
+  "description": "Atölye Panel'in uygulama düğmesine ve Super tuşuna bir başlat menüsü bağlar.",
+  "shell-version": ["48"],
+  "settings-schema": "org.gnome.shell.extensions.atolye-baslat",
+  "atolye-original": "atolye-baslat@atolye.org",
+  "version": 1
+}

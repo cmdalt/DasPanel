@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<schemalist>
+  <schema id="org.gnome.shell.extensions.atolye-mac" path="/org/gnome/shell/extensions/atolye-mac/">
+    <key name="bar-height" type="i">
+      <range min="24" max="64"/>
+      <default>32</default>
+      <summary>Üst panelin kalınlığı (piksel); değiştirilmediyse temanınki kullanılır</summary>
+    </key>
+    <key name="custom-opacity" type="b">
+      <default>false</default>
+      <summary>Üst panelin opaklığını bar-opacity belirlesin</summary>
+    </key>
+    <key name="bar-opacity" type="d">
+      <range min="0" max="1"/>
+      <default>1</default>
+      <summary>Üst panelin opaklığı</summary>
+    </key>
+    <key name="show-start" type="b"><default>true</default><summary>Başlat düğmesi</summary></key>
+    <key name="show-files" type="b"><default>true</default><summary>Files menüsü</summary></key>
+    <key name="show-clock" type="b"><default>true</default><summary>Tarih ve saat</summary></key>
+    <key name="show-wifi" type="b"><default>true</default><summary>Wi-Fi düğmesi</summary></key>
+    <key name="show-sound" type="b"><default>true</default><summary>Ses düğmesi</summary></key>
+    <key name="show-battery" type="b"><default>true</default><summary>Pil düğmesi</summary></key>
+    <key name="show-control-center" type="b"><default>true</default><summary>Denetim Merkezi</summary></key>
+    <key name="show-shutdown" type="b"><default>true</default><summary>Kapatma düğmesi</summary></key>
+  </schema>
+</schemalist>

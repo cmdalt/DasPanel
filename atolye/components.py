@@ -25,9 +25,15 @@ BLUR = Component("blur", "atolye-blur@atolye.org", "Atölye Bulanıklık",
 GESTURES = Component("gestures", "atolye-gestures@atolye.org", "Atölye Hareketler")
 TOPBAR = Component("topbar", "atolye-topbar@atolye.org", "Atölye Üst Çubuk",
                    schema="org.atolye.shell.topbar")
+# özgün kimlikler: bu ikisi Atölye'ye alınmadan önce ayrı eklentilerdi
+MAC = Component("mac", "atolye-macbar@atolye.org", "Atölye Mac Düzeni",
+                "atolye-mac@atolye.org", "Atölye Mac Stili", "org.gnome.shell.extensions.atolye-mac")
+START = Component("start", "atolye-start@atolye.org", "Atölye Başlat Menüsü",
+                  "atolye-baslat@atolye.org", "Atölye Başlat", "org.gnome.shell.extensions.atolye-baslat")
 
 COMPONENTS = (PANEL, BLUR)  # kendi sayfası ve ayarları olanlar
-UUIDS = frozenset(c.uuid for c in (*COMPONENTS, GESTURES, TOPBAR))
+OWN = (GESTURES, TOPBAR, MAC, START)  # kaynağı shell/ altında olanlar
+UUIDS = frozenset(c.uuid for c in (*COMPONENTS, *OWN))
 
 
 def directory():
@@ -40,8 +46,8 @@ def directory():
 
 def schema_dir(schema_id):
     """Şema bir bileşene aitse derlenmiş şemaların dizini, değilse None."""
-    for component in (*COMPONENTS, TOPBAR):
-        if schema_id == component.schema or schema_id.startswith(component.schema + "."):
+    for component in (*COMPONENTS, *OWN):
+        if component.schema and (schema_id == component.schema or schema_id.startswith(component.schema + ".")):
             path = directory() / component.uuid / "schemas"
             return path if (path / "gschemas.compiled").is_file() else None
     return None

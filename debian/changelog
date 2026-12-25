@@ -1,3 +1,13 @@
+atolye (0.9.0) unstable; urgency=medium
+
+  * New "Top panel" page: Mac layout for the top panel and the dock, and a
+    start menu, both taken over from the separate Atolye extensions.
+  * Downloads and trash in the dock follow the gap between app icons.
+  * Blur: fix a session freeze when another extension rewrites the panel style,
+    and find the panel again after the shell restarts it silently.
+
+ -- Atolye Developers <atolye@localhost>  Fri, 25 Dec 2026 04:30:00 +0000
+
 atolye (0.8.7) unstable; urgency=medium
 
   * Panel: set the gap between app icons in pixels, and use the gap chosen for

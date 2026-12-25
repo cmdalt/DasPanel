@@ -158,7 +158,7 @@ class Ui(unittest.TestCase):
         page.toggle.row.set_active(True)
         self.assertEqual(calls, [("DisableExtension", components.PANEL.original),
                                  ("EnableExtension", components.PANEL.uuid)])
-        self.assertTrue(page.toggle.row.get_active() and page.old.get_visible())
+        self.assertTrue(page.toggle.row.get_active() and page.toggle.old.get_visible())
 
     def test_gesture_switch(self):
         self.window.show_page("input")
@@ -250,10 +250,22 @@ class Ui(unittest.TestCase):
         self.window.show_page("panel")
         page = self.window.stack.get_child_by_name("panel")
         row = next(r for r in children(page) if isinstance(r, Adw.ActionRow)
-                   and r.get_title() == "Üst çubuk ayarları")
+                   and r.get_title() == "Üst panel ayarları")
         row.emit("activated")
-        self.assertEqual(self.window.stack.get_visible_child_name(), "desktop")
+        self.assertEqual(self.window.stack.get_visible_child_name(), "topbar")
         self.window.show_page("appearance")
+
+    def test_mac_group(self):
+        page = self.window.stack.get_child_by_name("topbar")
+        titles = [r.get_title() for r in children(page) if isinstance(r, Adw.PreferencesRow)]
+        self.assertIn("Mac düzenini kullan", titles)
+        self.assertIn("Başlat menüsünü kullan", titles)
+        self.assertIn("Simgelerin arası (piksel)", titles)
+        old = [r for r in children(page) if isinstance(r, Adw.ActionRow)
+               and r.get_title().endswith("hâlâ kurulu")]
+        self.assertFalse(any(r.get_visible() for r in old))
+        if settings.has_key(catalog.MAC_SCHEMA, "bar-height"):
+            self.assertIn("Denetim Merkezi", titles)
 
     def test_update_while_running(self):
         self.window.check_version()

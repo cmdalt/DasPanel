@@ -22,6 +22,10 @@ class ComponentSwitch:
         self.window, self.component = window, component
         self.idle_subtitle, self.on_status = subtitle, on_status
         self.status = components.Status(available=False)
+        self.old = Adw.ActionRow(title=f"Ayrı {component.based_on} eklentisi hâlâ kurulu",
+                                 subtitle="Artık gerekmiyor. Kaldırırsan ayarların silinmez.",
+                                 visible=False)
+        self.old.add_suffix(action_button("Kaldır", self._ask_remove))
         self.updating = False
         self.row.connect("notify::active", self._toggled)
         self.service = shell.ExtensionService(self._ready, self.reload)
@@ -59,6 +63,7 @@ class ComponentSwitch:
         self.updating = False
         self.row.set_sensitive(status.available)
         self.row.set_subtitle(status.text or self.idle_subtitle)
+        self.old.set_visible(status.removable)
         if self.on_status:
             self.on_status(status)
 
@@ -109,6 +114,13 @@ class ComponentSwitch:
                 GLib.timeout_add(STEP, lambda: self._settle(enabling, uuid, left - 1) and False)
         self.service.call("ListExtensions", None, (), listed)
 
+    def _ask_remove(self):
+        confirm(self.window, f"Ayrı {self.component.based_on} kaldırılsın mı?",
+                f"Eklentinin dosyaları silinir. {self.component.title} aynı ayarlarla "
+                "çalışmaya devam eder.", "Kaldır",
+                lambda: self.run(("UninstallExtension", self.component.original)),
+                destructive=True)
+
 
 class ComponentPage(Adw.PreferencesPage):
     def __init__(self, window, component):
@@ -122,25 +134,13 @@ class ComponentPage(Adw.PreferencesPage):
                                  subtitle="Bu sayfada olmayan seçenekler", sensitive=False)
         self.all.add_suffix(action_button("Aç", self._open_all))
         group.add(self.all)
-        self.old = Adw.ActionRow(title=f"Ayrı {component.based_on} eklentisi hâlâ kurulu",
-                                 subtitle="Artık gerekmiyor. Kaldırırsan ayarların silinmez.",
-                                 visible=False)
-        self.old.add_suffix(action_button("Kaldır", self._ask_remove))
-        group.add(self.old)
+        group.add(self.toggle.old)
         self.add(group)
 
     def _changed(self, status):
         self.all.set_sensitive(status.on)
-        self.old.set_visible(status.removable)
 
     def _open_all(self):
         self.toggle.service.call(
             "OpenExtensionPrefs", "(ssa{sv})", (self.component.uuid, "", {}),
             lambda _result, error: error and self.window.toast(error))
-
-    def _ask_remove(self):
-        confirm(self.window, f"Ayrı {self.component.based_on} kaldırılsın mı?",
-                f"Eklentinin dosyaları silinir. {self.component.title} aynı ayarlarla "
-                "çalışmaya devam eder.", "Kaldır",
-                lambda: self.toggle.run(("UninstallExtension", self.component.original)),
-                destructive=True)

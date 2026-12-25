@@ -68,15 +68,25 @@ export class GuardedExtension extends Extension {
         this._running = run;
         if (!run) {
             this._stopComponent();
+            this._announce();
             return undefined;
         }
         const started = this._startComponent();
-        if (!started?.then)
+        if (!started?.then) {
+            this._announce();
             return undefined;
+        }
         this._starting = true;
         return started.finally(() => {
             this._starting = false;
+            this._announce();
             this._syncLogged();
         });
+    }
+
+    // GNOME bir eklentiyi kapatırken ondan sonra açılmış olanları haber vermeden durdurup
+    // yeniden başlatır. Panele bağlı bileşenler yeni paneli bu duyuruyla bulur.
+    _announce() {
+        Main.extensionManager.emit('atolye-component-changed', this);
     }
 }

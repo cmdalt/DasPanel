@@ -11,8 +11,9 @@ import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';
 
 const STATUS_CLASS = 'atolye-status';
-// Durum simgesi olmayan düğmeler: saat, Etkinlikler ve eski uygulama menüsü.
-const SKIPPED = ['dateMenu', 'activities', 'appMenu'];
+// Durum simgesi olmayan düğmeler: saat, Etkinlikler, eski uygulama menüsü ve Mac
+// düzeninin soldaki düğmeleri.
+const SKIPPED = ['dateMenu', 'activities', 'appMenu', 'atolye-mac-logo', 'atolye-mac-files'];
 
 function css(gap) {
     const left = Math.floor(gap / 2);

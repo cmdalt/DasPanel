@@ -14,7 +14,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from atolye.components import BLUR, GESTURES, PANEL, TOPBAR  # noqa: E402
+from atolye.components import BLUR, COMPONENTS, OWN, PANEL  # noqa: E402
 
 BLUR_STYLES = (
     "panel.css", "dash.css", "popup/base.css", "popup/light.css", "popup/dark.css",
@@ -110,6 +110,16 @@ def build_blur(output):
     replace(target / "components/panel/panel_discovery.js",
             "if (is_extension_active(DASH_TO_PANEL_UUID))",
             "if (global.dashToPanel && DASH_TO_PANEL_UUIDS.some(is_extension_active))")
+    # Haber verilmeden yeniden başlayan panel de bulunsun (guard.js, _announce).
+    replace(target / "components/panel/panel_discovery.js",
+            "        this.connections.connect(\n            Main.extensionManager,\n"
+            "            'extension-state-changed',\n            (_, extension) => {\n",
+            "        ['extension-state-changed', 'atolye-component-changed'].forEach("
+            "signal => this.connections.connect(\n            Main.extensionManager,\n"
+            "            signal,\n            (_, extension) => {\n")
+    replace(target / "components/panel/panel_discovery.js",
+            "                    this.queue_stock_panel_rescan();\n                }\n            }\n        );",
+            "                    this.queue_stock_panel_rescan();\n                }\n            }\n        ));")
     # Panelin kenar boşluğu varken arka plan grubu da boşluk kadar kayar; bulanıklık iki kez
     # kaymasın diye grubun yeri düşülür.
     placement = target / "components/panel/panel_background.js"
@@ -134,6 +144,14 @@ def build_blur(output):
             "            background.set_size(0, 0);\n"
             "        return false;\n"
             "    }\n")
+    # Stili başka bir eklenti de yazabilir ve sondaki noktalı virgülü atabilir. Metin olarak
+    # aranınca eski köşe kuralı bulunamıyor, stil durmadan uzuyor ve oturum donuyordu.
+    replace(target / "components/panel/panel_style.js",
+            "    const others = (panel.get_style() ?? '').replace(actors.radius_style ?? '', '')"
+            ".replace(/[\\s;]+$/, '');\n",
+            "    const split = text => (text ?? '').split(';').map(rule => rule.trim()).filter(Boolean);\n"
+            "    const own = split(actors.radius_style);\n"
+            "    const others = split(panel.get_style()).filter(rule => !own.includes(rule)).join('; ');\n")
     # Arka plan grubu panelden sonra yerleşirse yeniden hesaplanır.
     replace(target / "components/panel/index.js",
             "        this.connect_actor_signals(actors,\n            panel_box,\n",
@@ -164,14 +182,18 @@ def main():
     if len(sys.argv) != 2:
         raise SystemExit(__doc__)
     output = Path(sys.argv[1])
-    for component in (PANEL, BLUR, GESTURES, TOPBAR):
+    for component in (*COMPONENTS, *OWN):
         if (output / component.uuid).exists():
             shutil.rmtree(output / component.uuid)
     build_panel(output)
     build_blur(output)
-    shutil.copytree(ROOT / "shell/gestures", output / GESTURES.uuid)
-    shutil.copytree(ROOT / "shell/topbar", output / TOPBAR.uuid)
-    subprocess.run(("glib-compile-schemas", "--strict", output / TOPBAR.uuid / "schemas"), check=True)
+    for component in OWN:
+        target = output / component.uuid
+        shutil.copytree(ROOT / "shell" / component.name, target)
+        if component.original:
+            shutil.copy(ROOT / "shell/guard.js", target)
+        if component.schema:
+            subprocess.run(("glib-compile-schemas", "--strict", target / "schemas"), check=True)
 
 
 if __name__ == "__main__":

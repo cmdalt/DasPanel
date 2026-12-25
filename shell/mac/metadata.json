@@ -1,0 +1,9 @@
+{
+  "uuid": "atolye-macbar@atolye.org",
+  "name": "Atölye Mac Düzeni",
+  "description": "Üst çubuğu ve Atölye Panel'i macOS düzenine getirir.",
+  "shell-version": ["48"],
+  "settings-schema": "org.gnome.shell.extensions.atolye-mac",
+  "atolye-original": "atolye-mac@atolye.org",
+  "version": 1
+}

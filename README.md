@@ -14,6 +14,7 @@ Debian için GNOME özelleştirme ve geliştirme yardımcısı. Hedef sürüm De
 - Açılış: Plymouth animasyonu oluşturma, GRUB menüsünü gizleme
 - Panel ve Bulanıklık: Dash to Panel ve Blur my Shell'in Atölye'ye gömülü sürümleri
 - Üst çubuktaki durum simgelerinin eşit ve ayarlanabilir aralığı (`shell/topbar`)
+- Üst panel ve dock için Mac düzeni (`shell/mac`), Super tuşuyla açılan başlat menüsü (`shell/start`)
 - Dokunmatik yüzey: üç parmakla sürükleme, basılı sol tuş gibi (`shell/gestures`)
 - Eklentiler: açma, kapatma, ayarlar, kaldırma
 - Bakım: güncelleme, gereksiz paketler, önbellek, günlükler, önerilen paketler

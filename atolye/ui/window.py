@@ -126,9 +126,15 @@ class Window(Adw.ApplicationWindow):
 
     def _add_groups(self, widget, page):
         for group in page.groups:
-            built = [row for row in map(rows.build, group.items) if row]
+            built = [(item, row) for item in group.items if (row := rows.build(item))]
+            own = [row for item, row in built
+                   if group.switch and item.schema == group.switch[0].schema]
+            built = [row for _item, row in built]
             if group.switch:
-                built.insert(0, ComponentSwitch(self, *group.switch).row)
+                # Bileşenin kendi ayarları, o ya da aynı işi yapan ayrı eklenti açıkken geçerli.
+                toggle = ComponentSwitch(self, *group.switch, lambda status, own=own: [
+                    row.set_sensitive(status.on or status.separate) for row in own])
+                built = [toggle.row, toggle.old, *built]
             if group.link:
                 built.append(self._link_row(*group.link))
             if built:
