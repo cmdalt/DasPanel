@@ -229,6 +229,15 @@ class Ui(unittest.TestCase):
         page._show_frame()
         self.assertIsNotNone(page.picture.get_paintable())
 
+    def test_page_link(self):
+        self.window.show_page("panel")
+        page = self.window.stack.get_child_by_name("panel")
+        row = next(r for r in children(page) if isinstance(r, Adw.ActionRow)
+                   and r.get_title() == "Üst çubuk ayarları")
+        row.emit("activated")
+        self.assertEqual(self.window.stack.get_visible_child_name(), "desktop")
+        self.window.show_page("appearance")
+
     def test_update_while_running(self):
         self.window.check_version()
         self.assertFalse(self.window.updated.get_revealed())

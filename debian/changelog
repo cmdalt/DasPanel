@@ -1,3 +1,10 @@
+atolye (0.8.6) unstable; urgency=medium
+
+  * Blur: do not leave a dark strip on the screen when the panel is empty.
+  * Link from the Panel page to the settings of the GNOME top bar.
+
+ -- Atolye Developers <atolye@localhost>  Fri, 25 Dec 2026 03:00:00 +0000
+
 atolye (0.8.5) unstable; urgency=medium
 
   * When the package is updated while the app is open, say so and offer to

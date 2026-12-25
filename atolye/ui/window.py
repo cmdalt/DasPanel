@@ -129,11 +129,19 @@ class Window(Adw.ApplicationWindow):
             built = [row for row in map(rows.build, group.items) if row]
             if group.switch:
                 built.insert(0, ComponentSwitch(self, *group.switch).row)
+            if group.link:
+                built.append(self._link_row(*group.link))
             if built:
                 box = Adw.PreferencesGroup(title=group.title, description=group.description)
                 for row in built:
                     box.add(row)
                 widget.add(box)
+
+    def _link_row(self, name, title, subtitle):
+        row = Adw.ActionRow(title=title, subtitle=subtitle, activatable=True)
+        row.add_suffix(Gtk.Image(icon_name="go-next-symbolic"))
+        row.connect("activated", lambda *_: self.show_page(name))
+        return row
 
     def toast(self, message):
         self.toasts.add_toast(Adw.Toast(title=message, use_markup=False))

@@ -49,6 +49,7 @@ class Group:
     items: tuple
     description: str = ""
     switch: tuple = ()  # grubun başındaki bileşen anahtarı: (bileşen, başlık, alt başlık)
+    link: tuple = ()  # grubun sonundaki sayfa bağlantısı: (sayfa, başlık, alt başlık)
 
 
 @dataclass(frozen=True)
@@ -242,7 +243,9 @@ COMPONENT_PAGES = (
                  ), fallback="MIDDLE"),
             switch(PANEL, "multi-monitors", "Tüm ekranlarda göster"),
             switch(PANEL, "stockgs-keep-top-panel", "GNOME üst çubuğunu da göster"),
-        ), "Konum, kalınlık, uzunluk ve hizalama tüm ekranlara uygulanır."),
+        ), "Konum, kalınlık, uzunluk ve hizalama tüm ekranlara uygulanır.",
+           link=("desktop", "Üst çubuk ayarları",
+                 "Saat, tarih, pil yüzdesi ve durum simgelerinin aralığı")),
         Group("Görünüm", (
             switch(PANEL, "trans-use-custom-opacity", "Saydamlığı kendin ayarla",
                    "Paneldeki bulanıklığın görünmesi için aç ve opaklığı düşür"),

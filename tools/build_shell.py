@@ -122,6 +122,18 @@ def build_blur(output):
             "        background.y -= group_y;\n"
             "    }\n\n"
             "    return true;\n}")
+    # İçeriği kadar uzayan panel boşalınca genişliği sıfır olur. Bulanıklığın eski yeri ekranda
+    # koyu bir çizgi olarak kalmasın diye panel yeniden dolana kadar tamamen kırpılır.
+    replace(placement,
+            "    if (!width || !height || !geometry_width || !geometry_height)\n"
+            "        return false;\n",
+            "    if (!width || !height || !geometry_width || !geometry_height) {\n"
+            "        if (actors.static_blur)\n"
+            "            background.set_clip(0, 0, 0, 0);\n"
+            "        else\n"
+            "            background.set_size(0, 0);\n"
+            "        return false;\n"
+            "    }\n")
     # Arka plan grubu panelden sonra yerleşirse yeniden hesaplanır.
     replace(target / "components/panel/index.js",
             "        this.connect_actor_signals(actors,\n            panel_box,\n",
