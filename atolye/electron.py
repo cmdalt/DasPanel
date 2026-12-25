@@ -215,9 +215,9 @@ def _svg(name, design, color, edge, ink, cover):
                      f'rx="{max(0, radius - line / 2):g}" style="{style}"/>')
     # Electron fare üstündeyken ayrı simge istemez; bu yüzden "üzerindeyken" gizli sayılır.
     if plain or design.icons == "always":
-        scale = (16 if plain else height * 0.62) / 16
-        parts.append(f'<path transform="translate(16 16) scale({scale:g}) translate(-8 -8)" '
-                     f'd="{glyphs.PATHS[name]}" style="fill:{ink} !important;fill-rule:evenodd"/>')
+        box, zoom = (16, 1.6) if plain else (height, 1.0)
+        parts.append(f'<path transform="translate({16 - box / 2:g} {16 - box / 2:g})" '
+                     f'd="{glyphs.svg_path(name, box, zoom)}" style="fill:{ink} !important"/>')
     return ('<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32">'
             + "".join(parts) + "</svg>\n")
 

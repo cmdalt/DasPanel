@@ -3,6 +3,7 @@
 Kendi kurallarımız ayrı bir dosyadadır; kullanıcının gtk.css dosyasına tek satır eklenir.
 """
 
+import colorsys
 import json
 import os
 import shutil
@@ -42,6 +43,7 @@ PREVIOUS = "dugmeler-onceki.json"
 CSS = "atolye-dugmeler.css"
 IMAGES = "atolye-dugmeler"  # GTK 3 simgelerinin klasörü
 IMPORT = f'@import url("{CSS}"); /* Atölye pencere düğmeleri */'
+PLAIN_ZOOM = 1.6  # çevresinde düğme olmayan simge kareyi doldurur
 LINKED = "/* Atölye: bağlantı "  # gtk.css önceden sembolik bağlantıysa hedefi burada durur
 FLATPAK = tuple(f"xdg-config/{folder}:ro" for folder in TOOLKITS)
 
@@ -109,7 +111,11 @@ def _css_color(color, alpha=1.0):
 def _ink(color):
     """Düğmenin üstündeki simgenin okunur rengi."""
     light = 0.3 * color[0] + 0.59 * color[1] + 0.11 * color[2]
-    return _shade(color, 0.65) if light > 0.5 else (1.0, 1.0, 1.0)
+    if light <= 0.5:
+        return (1.0, 1.0, 1.0)
+    # Siyaha yakın değil, düğmenin kendi renginin koyu ve doygun tonu.
+    hue, saturation, value = colorsys.rgb_to_hsv(*color)
+    return colorsys.hsv_to_rgb(hue, min(1.0, saturation * 1.4), value * 0.6)
 
 
 def css(design, version, scope="", backdrop=":backdrop", images=None):
@@ -123,10 +129,11 @@ def css(design, version, scope="", backdrop=":backdrop", images=None):
     glyph = size if plain else max(6, round(size * 0.62))
     icons = "always" if plain else design.icons
     own = design.glyphs == "own"
+    zoom = PLAIN_ZOOM if plain else 1.0
     box = (f"min-width: {width}px; min-height: {size}px; border: none; border-radius: {radius}; "
            "background-image: none; outline-offset: 1px;")
     if own:
-        box += (f" background-size: {glyph}px {glyph}px; background-position: center; "
+        box += (f" background-size: {size}px {size}px; background-position: center; "
                 "background-repeat: no-repeat;")
     if version == 4:
         button = f"{scope}windowcontrols > button"
@@ -157,8 +164,8 @@ def css(design, version, scope="", backdrop=":backdrop", images=None):
         if not mark:
             return "none"
         if version == 4:
-            return glyphs.css_image(name, mark, glyph)
-        value, files = glyphs.css_files(name, mark, glyph, IMAGES)
+            return glyphs.css_image(name, mark, size, zoom)
+        value, files = glyphs.css_files(name, mark, size, IMAGES, zoom)
         if images is not None:
             images.update(files)
         return value

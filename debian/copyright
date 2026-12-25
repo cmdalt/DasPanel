@@ -5,12 +5,6 @@ Files: *
 Copyright: 2026 Atolye Developers
 License: GPL-3+
 
-Files: atolye/glyphs.py
-Copyright: 2026 Atolye Developers
- 2016-2025 Papirus Development Team
-License: GPL-3
-Comment: glyph shapes follow the Papirus icon theme
-
 Files: third_party/panel/*
 Copyright: 2016-2026 Jason DeRose, Charles Gagnon and the Dash to Panel contributors
 License: GPL-2+
@@ -86,10 +80,3 @@ License: BSD-1-clause
  CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE)
  ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
  POSSIBILITY OF SUCH DAMAGE.
-
-License: GPL-3
- This program is free software: you can redistribute it and/or modify it
- under the terms of the GNU General Public License version 3 as published by
- the Free Software Foundation.
- .
- On Debian systems, the full text is in /usr/share/common-licenses/GPL-3.

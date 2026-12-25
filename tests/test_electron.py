@@ -100,7 +100,7 @@ class Electron(unittest.TestCase):
             for icons, _ in winbuttons.ICONS:
                 for cover in (True, False):
                     design = winbuttons.Design(shape=shape, icons=icons)
-                    for name in electron.glyphs.PATHS:
+                    for name in electron.glyphs.NAMES:
                         text = electron._svg(name, design, "#ff0000", "#800000", "#000000", cover)
                         shapes = parseString(text).documentElement.childNodes.length
                         self.assertGreaterEqual(shapes, 1)

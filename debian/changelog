@@ -1,3 +1,10 @@
+atolye (0.9.5) unstable; urgency=medium
+
+  * Window buttons: Mac style icons (thin minus and cross, two solid
+    triangles) in a dark shade of the button's own colour.
+
+ -- Atolye Developers <atolye@localhost>  Fri, 25 Dec 2026 11:10:00 +0000
+
 atolye (0.9.4) unstable; urgency=medium
 
   * Window buttons: draw the icons ourselves, so that they look the same with

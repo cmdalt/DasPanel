@@ -8,7 +8,7 @@ from dataclasses import replace
 from pathlib import Path
 from unittest import mock
 
-from atolye import winbuttons
+from atolye import glyphs, winbuttons
 from tests.test_cursor import FakeSettings
 
 
@@ -99,6 +99,19 @@ class WindowButtons(unittest.TestCase):
             self.assertIn("url(", own)
             self.assertNotIn("url(", theme)
             self.assertNotIn("color: transparent", theme)
+
+    def test_glyphs_stay_inside(self):
+        for name in glyphs.NAMES:
+            for px, zoom in ((10, 1.0), (14, 1.0), (32, 1.0), (20, winbuttons.PLAIN_ZOOM)):
+                for shape in glyphs.shapes(name, px, zoom):
+                    for value in (part for point in shape for part in point):
+                        self.assertTrue(0 <= value <= px, (name, px, value))
+
+    def test_glyph_parts_turn_the_same_way(self):
+        for name in glyphs.NAMES:
+            areas = [sum(x1 * y2 - x2 * y1 for (x1, y1), (x2, y2) in zip(shape, shape[1:] + shape[:1]))
+                     for shape in glyphs.shapes(name, 14)]
+            self.assertTrue(all(area * areas[0] > 0 for area in areas), name)
 
     def test_gtk3_images(self):
         winbuttons.apply(winbuttons.Design(), self.gsettings)
