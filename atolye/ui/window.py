@@ -9,12 +9,23 @@ from pathlib import Path
 
 from gi.repository import Adw, Gtk
 
-from .. import VERSION, catalog, components, shell
+from .. import VERSION, catalog, components, settings, shell
 from . import pages, rows
 from .bootpage import BootPage
 from .buttonpage import ButtonPage
+from .common import action_button
 from .componentpage import ComponentPage, ComponentSwitch
 from .cursorpage import CursorPage
+
+WIDGET_RESET_KEYS = (
+    "widget-calendar-x", "widget-calendar-y",
+    "widget-clock-x", "widget-clock-y",
+    "widget-photo-x", "widget-photo-y",
+    "widget-calendar-size", "widget-clock-size",
+    "widget-photo-width", "widget-photo-height",
+    "widget-weather-x", "widget-weather-y", "widget-weather-width",
+    "widget-radio-x", "widget-radio-y", "widget-radio-width",
+)
 
 
 def installed_shell_major():
@@ -52,16 +63,20 @@ class Window(Adw.ApplicationWindow):
         self.toasts = Adw.ToastOverlay(child=self.stack)
         self.sidebar = Gtk.ListBox(css_classes=["navigation-sidebar"])
         self.names = []
+        component_pages = [ComponentPage(self, component) for component in components.COMPONENTS]
+        self.intros = [widget.intro for widget in component_pages]
         for page in catalog.PAGES:
             self._add(page.name, page.title, page.icon, self._catalog_page(page))
             if page.name == "appearance":
                 self._add("cursor", "İmleç", "input-mouse-symbolic", CursorPage(self))
-            if page.name == "windows":
-                self._add("buttons", "Pencere düğmeleri", "window-close-symbolic",
-                          ButtonPage(self))
-        for page, component in zip(catalog.COMPONENT_PAGES, components.COMPONENTS):
-            widget = ComponentPage(self, component)
-            widget.set_layout_rows(self._add_groups(widget, page))
+        own_pages = {widget.component.name: widget for widget in component_pages}
+        for page in catalog.COMPONENT_PAGES:
+            widget = own_pages.get(page.name)
+            if widget:
+                widget.set_layout_rows(self._add_groups(widget, page))
+                widget.add_footer()
+            else:
+                widget = self._catalog_page(page)
             self._add(page.name, page.title, page.icon, widget)
         self.extensions = pages.ExtensionsPage(self)
         self._add("extensions", "Eklentiler", "application-x-addon-symbolic", self.extensions)
@@ -120,9 +135,32 @@ class Window(Adw.ApplicationWindow):
         self.sidebar.select_row(self.sidebar.get_row_at_index(index))
 
     def _catalog_page(self, page):
+        if page.name == "windows":
+            # Pencere düğmelerinin tasarımı bu sayfanın ayarlarından sonra gelir.
+            return ButtonPage(self, lambda widget: self._add_groups(widget, page))
         widget = Adw.PreferencesPage()
+        if page.name == "appearance":
+            for intro in self.intros:
+                widget.add(intro)
         self._add_groups(widget, page)
+        if page.name == "widgets":
+            layout_group = Adw.PreferencesGroup(title="Düzen")
+            reset_row = Adw.ActionRow(
+                title="Konum ve boyutları sıfırla",
+                subtitle="Tüm widget'ları varsayılan konum ve boyutlarına döndürür")
+            reset_row.add_suffix(action_button("Sıfırla", self._reset_widgets))
+            layout_group.add(reset_row)
+            widget.add(layout_group)
         return widget
+
+    def _reset_widgets(self):
+        schema = catalog.MAC_SCHEMA
+        for key in WIDGET_RESET_KEYS:
+            if settings.has_key(schema, key):
+                gsettings = settings.get_settings(schema)
+                if gsettings.is_writable(key):
+                    gsettings.reset(key)
+        self.toast("Widget konumları ve boyutları sıfırlandı.")
 
     def _add_groups(self, widget, page):
         """Panellerin birleşik ya da ayrı olmasına bağlı satırları döndürür: (düzen, satır)."""

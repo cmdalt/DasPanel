@@ -5,6 +5,7 @@ import Clutter from 'gi://Clutter';
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 import GObject from 'gi://GObject';
+import Meta from 'gi://Meta';
 import Pango from 'gi://Pango';
 import Shell from 'gi://Shell';
 import St from 'gi://St';
@@ -18,7 +19,8 @@ import {InjectionManager} from 'resource:///org/gnome/shell/extensions/extension
 import {ExtensionState} from 'resource:///org/gnome/shell/misc/extensionUtils.js';
 
 import {GuardedExtension} from './guard.js';
-import {USER_SCHEMA, UserPhoto} from './user.js';
+import {TimexTimer} from './timex.js';
+import {DesktopWidgets, openWidgetSettings} from './widgets.js';
 
 // Atölye'nin içindekiler ve aynı işi yapan ayrı eklentiler.
 const START_UUIDS = ['atolye-start@atolye.org', 'atolye-baslat@atolye.org'];
@@ -26,48 +28,43 @@ const PANEL_UUIDS = ['atolye-panel@atolye.org', 'dash-to-panel@jderose9.github.c
 // 0.11.0'da kaldırılan bulanıklık bileşeni ve onun karartma payı
 const OLD_BLUR = 'atolye-blur@atolye.org';
 const OLD_BLUR_BRIGHTNESS = 0.6;
-const ROLES = ['logo', 'search', 'settings', 'files'].map(name => `atolye-mac-${name}`);
-const [LOGO, SEARCH, SETTINGS, FILES] = ROLES;
+
+const LOGO = 'atolye-mac-logo';
+const APP_MENU = 'atolye-mac-app';
+const FILE_MENU = 'atolye-mac-file';
+const VIEW_MENU = 'atolye-mac-view';
+const GO_MENU = 'atolye-mac-go';
+const WINDOW_MENU = 'atolye-mac-window';
+const TIMEX_MENU = 'atolye-mac-timex';
+const SEARCH = 'atolye-mac-search';
 const WIFI = 'atolye-mac-wifi';
 const POWER = 'atolye-mac-power';
-const SHUTDOWN = 'atolye-mac-shutdown';
+
+const LEFT_ROLES = [LOGO, APP_MENU, FILE_MENU, VIEW_MENU, GO_MENU, WINDOW_MENU, TIMEX_MENU];
+const APP_MENU_ROLES = [APP_MENU, FILE_MENU, VIEW_MENU, GO_MENU, WINDOW_MENU];
+const STATUS_ROLES = [WIFI, POWER, SEARCH];
+
 // status-order ayarındaki adlar
 const ORDER = {
     'clock': 'dateMenu',
     'wifi': WIFI,
     'battery': POWER,
+    'search': SEARCH,
     'control-center': 'quickSettings',
 };
-// group-order ayarındaki adlar; apps panelin kendi uygulama listesidir
-const GROUP = {
-    'start': LOGO,
-    'search': SEARCH,
-    'settings': SETTINGS,
-    'shutdown': SHUTDOWN,
-    'files': FILES,
-};
-const GROUP_NAMES = ['start', 'search', 'settings', 'shutdown', 'files', 'apps', 'extras'];
-// row-position ayarıyla uygulamalardan ayrılabilenler
-const ROW = ['start', 'search', 'settings', 'shutdown'];
-const SEARCH_HEIGHT = 38;
-// row-place ayarı menu iken panelde görünmeyen, başlat menüsünün altında duranlar
-const MENU_ROLES = [SEARCH, SETTINGS, SHUTDOWN];
-const STATUS_ROLES = [WIFI, POWER, SHUTDOWN];
+const DEFAULT_STATUS_ORDER = ['battery', 'wifi', 'search', 'control-center', 'clock'];
+
 // Mikrofon, kamera, konum ve ekran paylaşımı kullanılırken çubukta görünmeye devam eder.
 const KEPT_INDICATORS = ['_remoteAccess', '_camera', '_volumeInput', '_location', '_unsafeMode'];
 
-// Üst paneldeki öğelerin Atölye'den açılıp kapatılan ayarları.
 const LEFT_KEYS = {
     [LOGO]: 'show-start',
-    [SEARCH]: 'show-search',
-    [SETTINGS]: 'show-settings',
-    [FILES]: 'show-files',
     dateMenu: 'show-clock',
 };
 const STATUS_KEYS = {
     [WIFI]: 'show-wifi',
     [POWER]: 'show-battery',
-    [SHUTDOWN]: 'show-shutdown',
+    [SEARCH]: 'show-search',
 };
 
 // Verilen eklentilerden çalışanları.
@@ -92,16 +89,12 @@ function order(settings, key, names) {
     return known;
 }
 
-function inMenu(settings) {
-    return settings.get_string('row-place') === 'menu';
-}
-
 // Düğmelerin kendi görünürlüğü donanıma bağlı olabilir; bu yüzden kapsayıcıları gizlenir.
 function applyVisibility(settings, keys) {
     for (const [role, key] of Object.entries(keys)) {
         const container = Main.panel.statusArea[role]?.container;
         if (container)
-            container.visible = settings.get_boolean(key) && !(inMenu(settings) && MENU_ROLES.includes(role));
+            container.visible = settings.get_boolean(key);
     }
 }
 
@@ -116,6 +109,22 @@ function openUri(uri) {
 function specialUri(directory) {
     const path = GLib.get_user_special_dir(directory);
     return path && path !== GLib.get_home_dir() ? GLib.filename_to_uri(path, null) : null;
+}
+
+function launchAppId(id) {
+    Main.overview.hide();
+    Shell.AppSystem.get_default().lookup_app(id)?.activate();
+}
+
+function launchTerminal() {
+    Main.overview.hide();
+    for (const id of ['org.gnome.Terminal.desktop', 'org.gnome.Console.desktop', 'ptyxis.desktop']) {
+        const app = Shell.AppSystem.get_default().lookup_app(id);
+        if (app) {
+            app.open_new_window(-1);
+            return;
+        }
+    }
 }
 
 // İçerik açılmadan önce yenilenir; sonra değişirse konum kayar.
@@ -134,42 +143,61 @@ function refillOnOpen(menu, fill) {
 // Üst çubuk
 
 class TopBar {
-    constructor(settings, user) {
+    constructor(path, settings) {
+        this._path = path;
         this._settings = settings;
-        this._user = user;
         this._written = new Set();
+        this._tracker = Shell.WindowTracker.get_default();
         const panel = Main.panel;
         panel.add_style_class_name('atolye-mac-bar');
 
-        const start = new St.Bin({y_align: Clutter.ActorAlign.CENTER});
-        this._addButton(LOGO, 0, 'left', 'Başlat', start, () => this._openStart());
-        this._fillStart(start);
-        // Başlat menüsü alt satırında ne duracağını buradan öğrenir.
-        Main.panel.statusArea[LOGO].menuRow = () => this._menuRow();
-        user.connectObject('changed::photo-on-panel', () => this._fillStart(start),
-            'changed::panel-photo-size', () => this._fitHeight(), start);
-        this._addSearch();
-        this._addButton(SETTINGS, 2, 'left', 'Ayarlar', new St.Icon({
-            icon_name: 'emblem-system-symbolic', style_class: 'system-status-icon',
-        }), () => this._openSettings());
-        // Boy, yerleşim bitmeden değiştirilemez.
-        panel.connectObject('notify::allocation', () => {
-            this._fitId ||= GLib.idle_add(GLib.PRIORITY_DEFAULT, () => {
-                this._fitId = 0;
-                this._fitHeight();
-                return GLib.SOURCE_REMOVE;
-            });
-        }, this);
-        this._addMenu(FILES, 3, 'Files', menu => this._fillFiles(menu));
+        // Sol üst sistem logosu ve macOS sistem menüsü
+        const logoIcon = new St.Icon({
+            gicon: this._logoGIcon(),
+            style_class: 'system-status-icon atolye-mac-logo',
+        });
+        this._addMenuWidget(LOGO, 0, logoIcon, menu => this._fillSystem(menu));
+        // atolye-start uyumluluğu
+        Main.panel.statusArea[LOGO].menuRow = () => ['search', 'settings', 'lock', 'shutdown'];
+
+        // Etkin uygulama menüsü
+        this._appLabel = new St.Label({
+            text: 'Masaüstü',
+            style_class: 'atolye-mac-app-label',
+            y_align: Clutter.ActorAlign.CENTER,
+        });
+        this._appLabel.clutter_text.ellipsize = Pango.EllipsizeMode.END;
+        this._addMenuWidget(APP_MENU, 1, this._appLabel, menu => this._fillApp(menu));
+
+        // İşlevsel macOS üst menüleri
+        this._addMenu(FILE_MENU, 2, 'Dosya', menu => this._fillFile(menu));
+        this._addMenu(VIEW_MENU, 3, 'Görünüm', menu => this._fillView(menu));
+        this._addMenu(GO_MENU, 4, 'Git', menu => this._fillGo(menu));
+        this._addMenu(WINDOW_MENU, 5, 'Pencere', menu => this._fillWindow(menu));
+
+        this._timex = new TimexTimer(this._settings, () => this._applyStyle());
+        const timexBtn = this._addMenuWidget(
+            TIMEX_MENU, 6, this._timex.label, menu => this._timex.fillMenu(menu));
+        this._timex.attach(timexBtn);
+
+        this._tracker.connectObject('notify::focus-app', () => this._syncAppLabel(), this);
+        global.display.connectObject('notify::focus-window', () => this._syncAppLabel(), this);
+        this._syncAppLabel();
 
         this.arrange();
         // Kilit ekranından dönünce GNOME öğeleri kendi yerine koyar.
-        Main.sessionMode.connectObject('updated', () => this.arrange(), this);
-        settings.connectObject('changed', () => this._apply(),
+        Main.sessionMode.connectObject('updated', () => {
+            this.arrange();
+            this._timex?.syncSession();
+        }, this);
+        settings.connectObject(
+            'changed', () => this._apply(),
             'changed::clock-in-status', () => this.arrange(),
-            'changed::group-order', () => this.arrangeGroup(),
-            'changed::row-position', () => this.arrangeGroup(),
-            'changed::search-width', () => this._fitHeight(), this);
+            'changed::bar-height', () => this._applyStyle(),
+            'changed::custom-opacity', () => this._applyStyle(),
+            'changed::bar-opacity', () => this._applyStyle(),
+            'changed::show-app-menus', () => this._apply(),
+            this);
         Main.overview.connectObject(
             'showing', () => this._applyStyle(),
             'hidden', () => this._applyStyle(), this);
@@ -186,40 +214,14 @@ class TopBar {
         }
     }
 
-    // Sıra paneldeki öğelerinkiyle aynıdır, kilit kapatmanın önünde durur.
-    _menuRow() {
-        if (!inMenu(this._settings))
-            return [];
-        return order(this._settings, 'group-order', GROUP_NAMES)
-            .flatMap(name => name === 'shutdown' ? ['lock', name] : [name])
-            .filter(name => ['search', 'settings', 'lock', 'shutdown'].includes(name) &&
-                this._settings.get_boolean(`show-${name}`));
+    _logoGIcon() {
+        const iconPath = `${this._path}/icons/atolye-mac-logo-symbolic.svg`;
+        if (GLib.file_test(iconPath, GLib.FileTest.EXISTS))
+            return Gio.icon_new_for_string(iconPath);
+        return Gio.ThemedIcon.new('start-here-symbolic');
     }
 
-    // Başlat düğmesinde kullanıcının fotoğrafı ya da dokuz nokta durur.
-    _fillStart(start) {
-        start.child?.destroy();
-        this._photo = this._user.get_boolean('photo-on-panel')
-            ? new UserPhoto(this._user, 'atolye-user-photo', 24) : null;
-        start.child = this._photo?.actor ?? new St.Icon({
-            icon_name: 'view-app-grid-symbolic', style_class: 'atolye-mac-logo',
-        });
-        this._fitHeight();
-    }
-
-    // Fotoğraf ve arama kutusu panelden taşmaz ve paneli kalınlaştırmaz.
-    _fitHeight() {
-        const scale = St.ThemeContext.get_for_stage(global.stage).scale_factor;
-        // height, yerleşim beklerken tek panelin değil GNOME çubuğunun boyunu verir.
-        const room = Math.floor(Main.panel.get_allocation_box().get_height() / scale) - 6;
-        this._photo?.setSize(Math.max(16, Math.min(this._user.get_int('panel-photo-size'), room)));
-        const width = this._settings.get_int('search-width');
-        this._search?.set_style(`width: ${width}px; max-width: ${width}px; ` +
-            `height: ${Math.max(20, Math.min(SEARCH_HEIGHT, room - 2))}px;`);
-    }
-
-    // Çubukta üzerine gelince vurgu yoktur. Düğme yine de her geçişte stilini değiştirip
-    // yeniden çizilir; imleç izlenmeyince bunların hiçbiri olmaz.
+    // Çubukta üzerine gelince vurgu yoktur; açık menüde ince vurgu stylesheet'ten gelir.
     _quieten(container) {
         const button = container.get_first_child();
         if (!(button instanceof PanelMenu.ButtonBox) || !button.track_hover)
@@ -228,82 +230,179 @@ class TopBar {
         this._quiet.add(button);
     }
 
-    // Kendi menüsü olmayan, basınca bir iş yapan düğme.
-    _addButton(role, position, box, name, child, callback) {
-        const button = new PanelMenu.Button(0, name, true);
+    _addMenuWidget(role, position, child, fill) {
+        const button = new PanelMenu.Button(0, role);
         button.add_child(child);
-        const run = () => {
-            callback();
-            return Clutter.EVENT_STOP;
-        };
-        button.connect('button-press-event', run);
-        button.connect('touch-event', (_actor, event) =>
-            event.type() === Clutter.EventType.TOUCH_BEGIN ? run() : Clutter.EVENT_PROPAGATE);
-        button.connect('key-press-event', (_actor, event) =>
-            [Clutter.KEY_Return, Clutter.KEY_space].includes(event.get_key_symbol())
-                ? run() : Clutter.EVENT_PROPAGATE);
-        Main.panel.addToStatusArea(role, button, position, box);
-    }
-
-    // Menünün kendisi Atölye Başlat'ındır; o kapalıysa uygulama ızgarası açılır.
-    _openSettings() {
-        Main.overview.hide();
-        Shell.AppSystem.get_default().lookup_app('org.gnome.Settings.desktop')?.activate();
-    }
-
-    // Yazılanı ve sonuçları başlat menüsü yönetir; açılınca searchEntry'yi buradan bulur.
-    _addSearch() {
-        this._search = new St.Entry({
-            style_class: 'atolye-panel-search',
-            hint_text: 'Ara…',
-            can_focus: true,
-            y_align: Clutter.ActorAlign.CENTER,
-            primary_icon: new St.Icon({icon_name: 'edit-find-symbolic'}),
-        });
-        // Basış önce buradan geçer, sonra imleci tıklanan yere koyması için kutuya ulaşır.
-        this._search.connect('captured-event', (_actor, event) => {
-            if ([Clutter.EventType.BUTTON_PRESS, Clutter.EventType.TOUCH_BEGIN].includes(event.type()))
-                this._openSearch();
-            return Clutter.EVENT_PROPAGATE;
-        });
-        this._addButton(SEARCH, 1, 'left', 'Ara', this._search, () => this._openSearch());
-        const button = Main.panel.statusArea[SEARCH];
-        button.add_style_class_name('atolye-panel-search-box');
-        button.searchEntry = this._search;
-        this._search.connect('destroy', () => (this._search = null));
-        this._fitHeight();
-    }
-
-    _openSearch() {
-        if (running(START_UUIDS).some(start => start.openSearch?.()))
-            return;
-        Main.overview.show();
-        Main.overview.searchEntry.grab_key_focus();
-    }
-
-    _openStart() {
-        if (!running(START_UUIDS).some(start => start.toggleStartMenu?.()))
-            Main.overview.showApps();
+        button.menu.setSourceAlignment(0);
+        refillOnOpen(button.menu, fill);
+        Main.panel.addToStatusArea(role, button, position, 'left');
+        return button;
     }
 
     _addMenu(role, position, name, fill) {
-        const button = new PanelMenu.Button(0, name);
         const label = new St.Label({text: name, y_align: Clutter.ActorAlign.CENTER});
-        // Yer daralınca arama kutusu küçülür, yazı kısalmaz.
         label.clutter_text.ellipsize = Pango.EllipsizeMode.NONE;
-        button.add_child(label);
-        const {menu} = button;
-        // Menü düğmenin ortasından değil, sol kenarından başlar.
-        menu.setSourceAlignment(0);
-        refillOnOpen(menu, fill);
-        Main.panel.addToStatusArea(role, button, position, 'left');
+        return this._addMenuWidget(role, position, label, fill);
+    }
+
+    _focusedApp() {
+        return this._tracker?.focus_app ?? null;
+    }
+
+    _focusedWindow() {
+        return global.display.get_focus_window() ?? null;
+    }
+
+    _syncAppLabel() {
+        const app = this._focusedApp();
+        this._appLabel.text = app ? app.get_name() : 'Masaüstü';
+    }
+
+    _fillSystem(menu) {
+        const actions = SystemActions.getDefault();
+        actions.forceUpdate();
+        const addAction = (label, property, activate) => {
+            const item = menu.addAction(label, activate);
+            actions.bind_property(property, item, 'visible', GObject.BindingFlags.SYNC_CREATE);
+        };
+
+        menu.addAction('Bu Bilgisayar Hakkında', () => launchAppId('org.gnome.Settings.desktop'));
+        menu.addMenuItem(new PopupMenu.PopupSeparatorMenuItem());
+        menu.addAction('Sistem Ayarları…', () => launchAppId('org.gnome.Settings.desktop'));
+        menu.addAction('Atölye…', () => launchAppId('org.atolye.Atolye.desktop'));
+        menu.addMenuItem(new PopupMenu.PopupSeparatorMenuItem());
+        menu.addAction('Uygulamalar', () => {
+            if (!running(START_UUIDS).some(start => start.toggleStartMenu?.()))
+                Main.overview.showApps();
+        });
+        menu.addMenuItem(new PopupMenu.PopupSeparatorMenuItem());
+        addAction('Uyku', 'can-suspend', () => actions.activateSuspend());
+        addAction('Yeniden Başlat…', 'can-restart', () => actions.activateRestart());
+        addAction('Kapat…', 'can-power-off', () => actions.activatePowerOff());
+        menu.addMenuItem(new PopupMenu.PopupSeparatorMenuItem());
+        addAction('Ekranı Kilitle', 'can-lock-screen', () => actions.activateLockScreen());
+        addAction('Oturumu Kapat…', 'can-logout', () => actions.activateLogout());
+    }
+
+    _fillApp(menu) {
+        const app = this._focusedApp();
+        if (app) {
+            if (app.can_open_new_window()) {
+                menu.addAction('Yeni Pencere', () => {
+                    Main.overview.hide();
+                    app.open_new_window(-1);
+                });
+            }
+            const win = this._focusedWindow();
+            if (win?.can_minimize())
+                menu.addAction('Gizle', () => win.minimize());
+            menu.addMenuItem(new PopupMenu.PopupSeparatorMenuItem());
+            menu.addAction(`${app.get_name()} Uygulamasından Çık`, () => app.request_quit());
+        } else {
+            menu.addAction('Dosyaları Aç', () => openUri(GLib.filename_to_uri(GLib.get_home_dir(), null)));
+            menu.addAction('Dock ve Top Panel Ayarları…', () => launchAppId('org.atolye.Atolye.desktop'));
+        }
+    }
+
+    _fillFile(menu) {
+        menu.addAction('Yeni Dosya Penceresi', () => openUri(GLib.filename_to_uri(GLib.get_home_dir(), null)));
+        menu.addAction('Yeni Uçbirim', () => launchTerminal());
+        const win = this._focusedWindow();
+        if (win?.can_close()) {
+            menu.addMenuItem(new PopupMenu.PopupSeparatorMenuItem());
+            menu.addAction('Etkin Pencereyi Kapat', () => win.delete(global.get_current_time()));
+        }
+    }
+
+    _fillView(menu) {
+        const widgetsItem = new PopupMenu.PopupSwitchMenuItem(
+            "Masaüstü Widget'ları", this._settings.get_boolean('show-widgets'));
+        widgetsItem.connect('toggled', (_item, state) =>
+            this._settings.set_boolean('show-widgets', state));
+        menu.addMenuItem(widgetsItem);
+
+        const lockWidgetsItem = new PopupMenu.PopupSwitchMenuItem(
+            "Widget'ları Kilitle", this._settings.get_boolean('widgets-locked'));
+        lockWidgetsItem.connect('toggled', (_item, state) =>
+            this._settings.set_boolean('widgets-locked', state));
+        menu.addMenuItem(lockWidgetsItem);
+
+        menu.addAction('Widget Ayarları…', () => openWidgetSettings());
+
+        const [panelExt] = running(PANEL_UUIDS);
+        if (panelExt) {
+            const pSettings = panelExt.getSettings('org.gnome.shell.extensions.dash-to-panel');
+            const autoHide = new PopupMenu.PopupSwitchMenuItem(
+                "Dock'u Otomatik Gizle", pSettings.get_boolean('intellihide'));
+            autoHide.connect('toggled', (_item, state) => {
+                if (state && !pSettings.get_boolean('intellihide-hide-from-windows') &&
+                    !pSettings.get_boolean('intellihide-hide-from-monitor-windows')) {
+                    pSettings.set_boolean('intellihide-hide-from-windows', true);
+                    pSettings.set_string('intellihide-behaviour', 'ALL_WINDOWS');
+                }
+                pSettings.set_boolean('intellihide', state);
+            });
+            menu.addMenuItem(autoHide);
+        }
+
+        const win = this._focusedWindow();
+        if (win) {
+            menu.addMenuItem(new PopupMenu.PopupSeparatorMenuItem());
+            const fsLabel = win.is_fullscreen() ? 'Tam Ekrandan Çık' : 'Tam Ekran';
+            menu.addAction(fsLabel, () => {
+                if (win.is_fullscreen())
+                    win.unmake_fullscreen();
+                else
+                    win.make_fullscreen();
+            });
+        }
+    }
+
+    _fillGo(menu) {
+        const add = (label, uri) => uri && menu.addAction(label, () => openUri(uri));
+        add('Ev Klasörü', GLib.filename_to_uri(GLib.get_home_dir(), null));
+        add('Masaüstü', specialUri(GLib.UserDirectory.DIRECTORY_DESKTOP));
+        add('Belgeler', specialUri(GLib.UserDirectory.DIRECTORY_DOCUMENTS));
+        add('İndirilenler', specialUri(GLib.UserDirectory.DIRECTORY_DOWNLOAD));
+        add('Resimler', specialUri(GLib.UserDirectory.DIRECTORY_PICTURES));
+        add('Müzik', specialUri(GLib.UserDirectory.DIRECTORY_MUSIC));
+        add('Videolar', specialUri(GLib.UserDirectory.DIRECTORY_VIDEOS));
+        menu.addMenuItem(new PopupMenu.PopupSeparatorMenuItem());
+        add('Çöp Kutusu', 'trash:///');
+    }
+
+    _fillWindow(menu) {
+        const win = this._focusedWindow();
+        if (win) {
+            if (win.can_minimize())
+                menu.addAction('Küçült', () => win.minimize());
+            if (win.can_maximize()) {
+                const max = win.get_maximized() === Meta.MaximizeFlags.BOTH;
+                menu.addAction(max ? 'Geri Yükle' : 'Büyüt', () => {
+                    if (max)
+                        win.unmaximize(Meta.MaximizeFlags.BOTH);
+                    else
+                        win.maximize(Meta.MaximizeFlags.BOTH);
+                });
+            }
+            if (win.get_maximized() === 0) {
+                menu.addAction('Ekranda Ortala', () => {
+                    const area = Main.layoutManager.getWorkAreaForMonitor(win.get_monitor());
+                    const rect = win.get_frame_rect();
+                    win.move_frame(true,
+                        Math.round(area.x + (area.width - rect.width) / 2),
+                        Math.round(area.y + (area.height - rect.height) / 2));
+                });
+            }
+            menu.addMenuItem(new PopupMenu.PopupSeparatorMenuItem());
+        }
+        menu.addAction('Tüm Pencereleri Göster', () => Main.overview.toggle());
     }
 
     arrange() {
         const {activities, dateMenu} = Main.panel.statusArea;
         activities?.container.hide();
-        // Tarih, başka bir eklenti yerini değiştirmiş olsa da seçilen yerde durur. Tek
-        // panelde ortada uygulamalar olduğu için her zaman simgelerin yanındadır.
+        // macOS düzeninde tarih ve saat sağdaki durum simgelerinin en sağında durur.
         const box = this._settings.get_boolean('clock-in-status') || mergedPanel()
             ? Main.panel._rightBox : Main.panel._centerBox;
         if (dateMenu && dateMenu.container.get_parent() !== box) {
@@ -311,45 +410,24 @@ class TopBar {
             box.add_child(dateMenu.container);
         }
         Main.messageTray.bannerAlignment = Clutter.ActorAlign.CENTER;
-        this.arrangeGroup();
+        this._timex?.syncPanels();
         this._apply();
-    }
-
-    // Tek panelde uygulamaların solundakiler sol kutuda, sağındakiler orta kutudadır. Paneller
-    // ayrıyken hepsi üst çubuğun solunda, İndirilenler ve çöp kutusu alttaki paneldedir.
-    arrangeGroup() {
-        const merged = mergedPanel();
-        const names = order(this._settings, 'group-order', GROUP_NAMES);
-        const apps = names.indexOf('apps');
-        const extras = merged?.atolyeExtras;
-        const row = merged?.rowBox ? this._settings.get_string('row-position') : 'group';
-        names.forEach((name, index) => {
-            const actor = name === 'extras' ? !extras?.gone && extras?.actor
-                : Main.panel.statusArea[GROUP[name]]?.container;
-            if (!actor)
-                return;
-            let box = merged && index > apps ? Main.panel._centerBox : Main.panel._leftBox;
-            if (row !== 'group' && ROW.includes(name))
-                box = merged.rowBox;
-            if (actor.get_parent() !== box) {
-                actor.get_parent()?.remove_child(actor);
-                box.add_child(actor);
-            }
-            box.set_child_above_sibling(actor, null);
-        });
-        if (extras && !extras.gone)
-            extras.setBefore(names.indexOf('extras') < apps);
-        if (!merged)
-            return;
-        merged.search = Main.panel.statusArea[SEARCH]?.container;
-        if (merged.rowPosition !== row) {
-            merged.rowPosition = row;
-            merged.updateElementPositions();
-        }
     }
 
     _apply() {
         applyVisibility(this._settings, LEFT_KEYS);
+        const showMenus = this._settings.get_boolean('show-app-menus') && !mergedPanel();
+        for (const role of APP_MENU_ROLES) {
+            const container = Main.panel.statusArea[role]?.container;
+            if (container)
+                container.visible = showMenus;
+        }
+        const showTimex = this._settings.get_boolean('show-timex') && !mergedPanel();
+        const timexContainer = Main.panel.statusArea[TIMEX_MENU]?.container;
+        if (timexContainer)
+            timexContainer.visible = showTimex;
+        if (!showTimex && this._timex?.isAlarming)
+            this._timex.stop();
         this._applyStyle();
         this._syncStart(this._settings.get_boolean('show-start'));
     }
@@ -363,26 +441,24 @@ class TopBar {
         panel.updateElementPositions();
     }
 
-    // Kalınlık değiştirilmediyse temanınki kalır. Etkinlikler görünümünde ve kilit
-    // ekranında arka planı GNOME belirler. Tek panelde ikisi de Atölye Panel'in ayarıdır.
     _applyStyle() {
         const rules = [];
         if (mergedPanel()) {
             this._setStyle('');
             return;
         }
-        if (this._settings.get_user_value('bar-height'))
-            rules.push(`height: ${this._settings.get_int('bar-height')}px`);
-        if (this._settings.get_boolean('custom-opacity') &&
+        rules.push(`height: ${this._settings.get_int('bar-height')}px`);
+        const alarmRules = this._timex?.topPanelAlarmRules ?? [];
+        if (alarmRules.length) {
+            rules.push(...alarmRules);
+        } else if (this._settings.get_boolean('custom-opacity') &&
             !Main.overview.visible && !Main.sessionMode.isLocked) {
             const opacity = this._settings.get_double('bar-opacity').toFixed(2);
-            rules.push(`background-color: rgba(0,0,0,${opacity})`);
+            rules.push(`background-color: rgba(18,20,26,${opacity})`);
         }
         this._setStyle(rules.join('; '));
     }
 
-    // Panel ve başka eklentiler de aynı stile yazabilir; yalnızca buradan eklenen bölüm değişir.
-    // Panel ayrılırken eskiden sakladığı stili geri koyar; önceden yazılanlar da atılır.
     _setStyle(style) {
         const panel = Main.panel;
         const split = text => (text ?? '').split(';').map(rule => rule.trim()).filter(Boolean);
@@ -396,21 +472,9 @@ class TopBar {
             panel.set_style(target);
     }
 
-    _fillFiles(menu) {
-        const add = (label, uri) => uri && menu.addAction(label, () => openUri(uri));
-        add('Ev klasörü', GLib.filename_to_uri(GLib.get_home_dir(), null));
-        add('Masaüstü', specialUri(GLib.UserDirectory.DIRECTORY_DESKTOP));
-        add('Belgeler', specialUri(GLib.UserDirectory.DIRECTORY_DOCUMENTS));
-        add('İndirilenler', specialUri(GLib.UserDirectory.DIRECTORY_DOWNLOAD));
-        add('Resimler', specialUri(GLib.UserDirectory.DIRECTORY_PICTURES));
-        menu.addMenuItem(new PopupMenu.PopupSeparatorMenuItem());
-        add('Çöp kutusu', 'trash:///');
-    }
-
     destroy() {
-        if (this._fitId)
-            GLib.source_remove(this._fitId);
-        this._photo = null;
+        this._tracker.disconnectObject(this);
+        global.display.disconnectObject(this);
         this._settings.disconnectObject(this);
         Main.overview.disconnectObject(this);
         Main.panel.disconnectObject(this);
@@ -421,31 +485,24 @@ class TopBar {
                     button.track_hover = true;
             }
         }
+        this._timex?.destroy();
+        this._timex = null;
         this._setStyle('');
         Main.sessionMode.disconnectObject(this);
-        ROLES.forEach(role => Main.panel.statusArea[role]?.destroy());
+        LEFT_ROLES.forEach(role => Main.panel.statusArea[role]?.destroy());
         Main.panel.remove_style_class_name('atolye-mac-bar');
         Main.panel._updatePanel();
         mergedPanel()?._moveClock('_centerBox', '_rightBox');
         this._syncStart(false);
-        const merged = mergedPanel();
-        if (merged) {
-            delete merged.search;
-            delete merged.rowPosition;
-            merged.updateElementPositions();
-        }
     }
 }
 
-// Wi-Fi, pil ve kapatma, sistem menüsünden ayrılıp kendi menüsü olan düğmeler olur.
-// Sistem menüsünde kalanlar tek bir Denetim Merkezi simgesinin altında durur.
-// Durum GNOME'un kendi göstergelerinden okunur; onlar yalnızca çubukta gizlenir.
+// Sağ üst durum simgeleri: Pil, Wi-Fi, Spotlight (Arama), Denetim Merkezi ve Tarih/Saat.
 
 class StatusButtons {
-    constructor(path, settings, onReady) {
+    constructor(path, settings) {
         this._path = path;
         this._settings = settings;
-        this._onReady = onReady;
         this._injections = new InjectionManager();
         this._quick = Main.panel.statusArea.quickSettings;
         if (!this._quick || this._setup())
@@ -478,14 +535,26 @@ class StatusButtons {
         box.add_style_class_name('power-status');
         box.add_child(percentage);
 
-        this._addButton(SHUTDOWN, 'Kapat', new St.Icon({
-            icon_name: 'system-shutdown-symbolic', style_class: 'system-status-icon',
-        }), menu => this._fillShutdown(menu));
-        // Aynı düğme sistem menüsünde ikinci kez görünmesin.
-        this._shutdownItem = system._systemItem.child.get_children()
-            .find(child => child.menu && child.menu === system._systemItem.menu);
-        this._shutdownItem?.connectObject('notify::visible',
-            () => this._hideShutdownItem(), this);
+        // Sağ üst Spotlight arama düğmesi
+        const searchBtn = new PanelMenu.Button(0.5, 'Ara', true);
+        searchBtn.add_child(new St.Icon({
+            icon_name: 'edit-find-symbolic',
+            style_class: 'system-status-icon',
+        }));
+        const openSearch = () => {
+            if (!running(START_UUIDS).some(start => start.openSearch?.())) {
+                Main.overview.show();
+                Main.overview.searchEntry.grab_key_focus();
+            }
+            return Clutter.EVENT_STOP;
+        };
+        searchBtn.connect('button-press-event', openSearch);
+        searchBtn.connect('touch-event', (_actor, event) =>
+            event.type() === Clutter.EventType.TOUCH_BEGIN ? openSearch() : Clutter.EVENT_PROPAGATE);
+        searchBtn.connect('key-press-event', (_actor, event) =>
+            [Clutter.KEY_Return, Clutter.KEY_space].includes(event.get_key_symbol())
+                ? openSearch() : Clutter.EVENT_PROPAGATE);
+        Main.panel.addToStatusArea(SEARCH, searchBtn, -1, 'right');
 
         const kept = KEPT_INDICATORS.map(name => this._quick[name]).filter(Boolean);
         this._kept = kept;
@@ -510,22 +579,13 @@ class StatusButtons {
         this._settings.connectObject('changed', () => this._apply(),
             'changed::clock-in-status', () => this.arrange(),
             'changed::status-order', () => this.arrange(), this);
-        this._onReady();
         return true;
     }
 
     _apply() {
         applyVisibility(this._settings, STATUS_KEYS);
         this._syncCenter();
-        // Üst panelden kaldırılan Wi-Fi ve kapatma düğmeleri Denetim Merkezi'ne döner.
         this._wifi?._sync();
-        this._shutdownItem?._sync();
-        this._hideShutdownItem();
-    }
-
-    _hideShutdownItem() {
-        if (this._settings.get_boolean('show-shutdown') && !inMenu(this._settings))
-            this._shutdownItem?.hide();
     }
 
     // Kamera, mikrofon gibi uyarılar Denetim Merkezi kapalıyken de görünür.
@@ -550,7 +610,6 @@ class StatusButtons {
             else
                 toggle._stopScanning();
         });
-        // Wi-Fi donanımı yoksa düğme de görünmez; sistem menüsündeki eşi hep gizli kalır.
         button.visible = toggle.visible;
         this._injections.overrideMethod(toggle, '_sync', original => function (...args) {
             original.apply(this, args);
@@ -567,7 +626,6 @@ class StatusButtons {
             return;
 
         const power = new PopupMenu.PopupSwitchMenuItem('Wi-Fi', client.wireless_enabled);
-        // Açıp kapatınca menü kapanmasın.
         power.activate = () => power.toggle();
         power.setSensitive(toggle.reactive);
         power.connect('toggled', (_item, state) => (client.wireless_enabled = state));
@@ -582,7 +640,6 @@ class StatusButtons {
                 .flatMap(device => [...device._itemSorter])
                 .filter(item => item.visible)
                 .map(item => item.network);
-            // Yalnızca sıra değiştiyse liste yenilenmez; satırlar imlecin altında kaymasın.
             if (shown?.length === networks.length && networks.every(net => shown.includes(net)))
                 return;
             shown = networks;
@@ -666,9 +723,9 @@ class StatusButtons {
 
     arrange() {
         if (!this._centerIcon)
-            return; // GNOME göstergeleri henüz kurmadı
+            return;
         const box = Main.panel._rightBox;
-        for (const name of order(this._settings, 'status-order', Object.keys(ORDER))) {
+        for (const name of order(this._settings, 'status-order', DEFAULT_STATUS_ORDER)) {
             const container = Main.panel.statusArea[ORDER[name]]?.container;
             if (container?.get_parent() === box)
                 box.set_child_above_sibling(container, null);
@@ -694,21 +751,6 @@ class StatusButtons {
         }
         menu.addMenuItem(new PopupMenu.PopupSeparatorMenuItem());
         menu.addSettingsAction('Güç ayarları', 'gnome-power-panel.desktop');
-    }
-
-    _fillShutdown(menu) {
-        const actions = SystemActions.getDefault();
-        actions.forceUpdate();
-        // İzinler eşzamansız gelir; menü açıkken değişirse öğe kendiliğinden görünür.
-        const add = (label, property, activate) => actions.bind_property(property,
-            menu.addAction(label, activate), 'visible', GObject.BindingFlags.SYNC_CREATE);
-        add('Kilitle', 'can-lock-screen', () => actions.activateLockScreen());
-        add('Uyku', 'can-suspend', () => actions.activateSuspend());
-        add('Yeniden başlat…', 'can-restart', () => actions.activateRestart());
-        add('Kapat…', 'can-power-off', () => actions.activatePowerOff());
-        menu.addMenuItem(new PopupMenu.PopupSeparatorMenuItem());
-        add('Oturumu kapat…', 'can-logout', () => actions.activateLogout());
-        add('Kullanıcı değiştir…', 'can-switch-user', () => actions.activateSwitchUser());
     }
 
     _addChoice(menu, label, checked, activate) {
@@ -747,8 +789,6 @@ class StatusButtons {
         this._centerIcon.destroy();
         this._quick.container.show();
         this._wifi?._sync();
-        this._shutdownItem?.disconnectObject(this);
-        this._shutdownItem?._sync();
         this._hidden.forEach(indicator => indicator._syncIndicatorsVisible());
     }
 }
@@ -756,24 +796,40 @@ class StatusButtons {
 // Dock
 
 class DockExtras {
-    constructor(panel) {
+    constructor(panel, settings) {
         this._panel = panel;
+        this._settings = settings;
         this._cancellable = new Gio.Cancellable();
         this._icons = [];
+        const vertical = !!panel.geom.vertical;
 
-        this.actor = new St.BoxLayout({style_class: 'atolye-mac-dock-extras'});
-        this.actor.add_child(new St.Widget({style_class: 'atolye-mac-separator', y_expand: true}));
+        this.actor = new St.BoxLayout({
+            style_class: vertical
+                ? 'atolye-mac-dock-extras atolye-mac-dock-extras-vertical'
+                : 'atolye-mac-dock-extras',
+            orientation: vertical ? Clutter.Orientation.VERTICAL : Clutter.Orientation.HORIZONTAL,
+        });
+        this._separator = new St.Widget({
+            style_class: vertical ? 'atolye-mac-separator-vertical' : 'atolye-mac-separator',
+            y_expand: !vertical,
+            x_expand: vertical,
+        });
+        this.actor.add_child(this._separator);
+
         const downloads = specialUri(GLib.UserDirectory.DIRECTORY_DOWNLOAD);
         if (downloads)
             this._add('folder-download', 'İndirilenler', downloads);
-        this._trash = this._add('user-trash', 'Çöp kutusu', 'trash:///');
-        // Tek panelde sağ kutu üst çubuğunkidir; yeri grubun sırasından gelir (arrangeGroup).
-        if (panel.isMerged)
-            panel.atolyeExtras = this;
-        (panel.isMerged ? panel._centerBox : panel._rightBox).add_child(this.actor);
+        this._trash = this._add('user-trash', 'Çöp Kutusu', 'trash:///');
+
+        panel._rightBox.add_child(this.actor);
+        this.actor.visible = this._settings.get_boolean('show-dock-extras');
+        this._settings.connectObject('changed::show-dock-extras', () => {
+            if (!this.gone)
+                this.actor.visible = this._settings.get_boolean('show-dock-extras');
+        }, this);
+
         this.syncSize();
         this._followSpacing();
-        // Panel simge boyutunu yerleşimden sonra hesaplar.
         this.actor.connect('notify::allocation', () => {
             this._sizeId ||= GLib.timeout_add(GLib.PRIORITY_DEFAULT, 200, () => {
                 this._sizeId = 0;
@@ -793,12 +849,6 @@ class DockExtras {
         this._syncTrash(trash);
     }
 
-    // Ayırıcı çizgi hep uygulamaların tarafında durur.
-    setBefore(before) {
-        const line = this.actor.get_children().find(child => child.has_style_class_name('atolye-mac-separator'));
-        this.actor.set_child_at_index(line, before ? -1 : 0);
-    }
-
     _add(iconName, name, uri) {
         const icon = new St.Icon({icon_name: iconName});
         this._icons.push(icon);
@@ -808,6 +858,7 @@ class DockExtras {
             accessible_name: name,
             can_focus: true,
             y_align: Clutter.ActorAlign.CENTER,
+            x_align: Clutter.ActorAlign.CENTER,
         });
         button.connect('clicked', () => {
             Main.overview.hide();
@@ -817,17 +868,17 @@ class DockExtras {
         return icon;
     }
 
-    // İndirilenler ve çöp kutusu, uygulama simgeleriyle aynı aralıkta durur. Panel her
-    // simgenin iki yanına kenar payı, iç boşluk ve işaretler için 4 piksel koyar.
     _followSpacing() {
         const [panel] = running(PANEL_UUIDS);
         if (!panel)
             return;
         this._panelSettings = panel.getSettings('org.gnome.shell.extensions.dash-to-panel');
+        const vertical = !!this._panel.geom.vertical;
         const sync = () => {
             const side = 4 + this._panelSettings.get_int('appicon-margin') +
                 this._panelSettings.get_int('appicon-padding');
-            this._icons.forEach(icon => icon.get_parent().set_style(`padding: 0 ${side}px;`));
+            const style = vertical ? `padding: ${side}px 0;` : `padding: 0 ${side}px;`;
+            this._icons.forEach(icon => icon.get_parent().set_style(style));
         };
         this._panelSettings.connectObject('changed::appicon-margin', sync,
             'changed::appicon-padding', sync, this);
@@ -865,6 +916,7 @@ class DockExtras {
         if (this._sizeId)
             GLib.source_remove(this._sizeId);
         this._sizeId = 0;
+        this._settings.disconnectObject(this);
         this._panelSettings?.disconnectObject(this);
         this._cancellable.cancel();
         this._monitor?.cancel();
@@ -875,17 +927,16 @@ class DockExtras {
         if (this.gone)
             return;
         this._panel.panel.remove_style_class_name('atolye-mac-dock');
-        delete this._panel.atolyeExtras;
         this.actor.destroy();
     }
 }
 
 export default class AtolyeMacExtension extends GuardedExtension {
     _startComponent() {
-        const settings = this.getSettings('org.gnome.shell.extensions.atolye-mac');
-        this._topBar = new TopBar(settings, this.getSettings(USER_SCHEMA));
-        this._statusButtons = new StatusButtons(this.path, settings,
-            () => this._topBar.arrangeGroup());
+        this._settings = this.getSettings('org.gnome.shell.extensions.atolye-mac');
+        this._topBar = new TopBar(this.path, this._settings);
+        this._statusButtons = new StatusButtons(this.path, this._settings);
+        this._widgets = new DesktopWidgets(this._settings);
         this._extras = [];
         this._panelWatchId = Main.extensionManager.connect('extension-state-changed',
             () => this._syncSoon());
@@ -898,15 +949,15 @@ export default class AtolyeMacExtension extends GuardedExtension {
             GLib.source_remove(this._syncId);
         this._syncId = 0;
         this._detach();
+        this._widgets?.destroy();
+        this._widgets = null;
         this._statusButtons.destroy();
         this._statusButtons = null;
         this._topBar.destroy();
         this._topBar = null;
+        this._settings = null;
     }
 
-    // GNOME bir eklentiyi kapatırken sonrakileri haber vermeden yeniden başlatır; panel de
-    // eşzamansız açılır. Bu yüzden her değişiklikten sonra birkaç saniye yeniden bakılır.
-    // _sync ve _watchId adları guard.js'de kullanılır.
     _syncSoon() {
         this._syncPanels();
         this._syncsLeft = 10;
@@ -937,15 +988,12 @@ export default class AtolyeMacExtension extends GuardedExtension {
     _attach() {
         this._extras.forEach(extras => extras.destroy());
         this._extras = (this._source.panels ?? [])
-            // Özgün Dash to Panel üst çubuğun yerini aldıysa onu dock'a çevirme.
-            .filter(panel => (panel.panel !== Main.panel || panel.isMerged) && !panel.geom.vertical)
-            .map(panel => new DockExtras(panel));
+            .filter(panel => panel.panel !== Main.panel || panel.isMerged)
+            .map(panel => new DockExtras(panel, this._settings));
         this._forgetBlur();
         this._arrange();
     }
 
-    // Eskiden bulanıklık paneli karartıyordu. Saydam panelde yazılar okunaklı kalsın diye
-    // aynı koyuluk, bileşenin kaydı silinirken bir kez panelin opaklığına eklenir.
     _forgetBlur() {
         const enabled = global.settings.get_strv('enabled-extensions');
         const [panel] = running(PANEL_UUIDS);
@@ -961,7 +1009,6 @@ export default class AtolyeMacExtension extends GuardedExtension {
             enabled.filter(uuid => uuid !== OLD_BLUR));
     }
 
-    // Paneller birleşince ya da ayrılınca saatin yeri ve çubuğun stili değişir.
     _arrange() {
         this._topBar.arrange();
         this._statusButtons.arrange();

@@ -28,9 +28,11 @@ MAC = Component("mac", "atolye-macbar@atolye.org", "Atölye Mac Düzeni",
                 "atolye-mac@atolye.org", "Atölye Mac Stili", "org.gnome.shell.extensions.atolye-mac")
 START = Component("start", "atolye-start@atolye.org", "Atölye Başlat Menüsü",
                   "atolye-baslat@atolye.org", "Atölye Başlat", "org.gnome.shell.extensions.atolye-baslat")
+TERMINAL = Component("terminal", "atolye-terminal@atolye.org", "Atölye Terminal",
+                     schema="org.atolye.shell.terminal")
 
 COMPONENTS = (PANEL,)  # kendi sayfası ve ayarları olanlar
-OWN = (GESTURES, TOPBAR, MAC, START)  # kaynağı shell/ altında olanlar
+OWN = (GESTURES, TOPBAR, MAC, START, TERMINAL)  # kaynağı shell/ altında olanlar
 USER_SCHEMA = "org.atolye.shell.user"  # paneldeki kullanıcı fotoğrafı, Mac düzeniyle gelir
 UUIDS = frozenset(c.uuid for c in (*COMPONENTS, *OWN))
 

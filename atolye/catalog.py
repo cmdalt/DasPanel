@@ -8,7 +8,7 @@ Sistemdeki GNOME sürümünde bulunmayan anahtarlar arayüzde gösterilmez.
 from dataclasses import dataclass
 
 from .components import GESTURES, MAC, PANEL as PANEL_COMPONENT, START, \
-    TOPBAR, USER_SCHEMA
+    TERMINAL, TOPBAR, USER_SCHEMA
 
 IFACE = "org.gnome.desktop.interface"
 WM = "org.gnome.desktop.wm.preferences"
@@ -23,13 +23,15 @@ PANEL = PANEL_COMPONENT.schema
 TOPBAR_SCHEMA = TOPBAR.schema
 MAC_SCHEMA = MAC.schema
 START_SCHEMA = START.schema
+TERMINAL_SCHEMA = TERMINAL.schema
+GNOME_TERMINAL = "org.gnome.Terminal.Legacy.Settings"
 USER = USER_SCHEMA
 
 
 @dataclass(frozen=True)
 class Item:
     kind: str  # switch, choice, spin, font, theme, accent, buttons, caps, xkb, wallpaper,
-    # photo, monitor-choice, monitor-spin, app-gap, order
+    # text, photo, monitor-choice, monitor-spin, app-gap, order, stations
     schema: str
     key: str
     title: str
@@ -137,9 +139,10 @@ PAGES = (
                    "Yalnızca birincil ekranda"),
         )),
     )),
-    Page("windows", "Pencereler", "focus-windows-symbolic", (
+    Page("windows", "Windows", "focus-windows-symbolic", (
         Group("Başlık çubuğu", (
-            Item("buttons", WM, "button-layout", "Pencere düğmeleri"),
+            Item("buttons", WM, "button-layout", "Düğme yerleşimi",
+                 "Hemen uygulanır. Düğmelerin görünümü sayfanın altında tasarlanır."),
             choice(WM, "action-double-click-titlebar", "Çift tıklama",
                    ("toggle-maximize", "Ekranı kapla"),
                    ("toggle-maximize-horizontally", "Yatay büyüt"),
@@ -164,10 +167,158 @@ PAGES = (
                    ("mouse", "Fareyi izle, boşlukta bırak")),
         )),
     )),
-    Page("input", "Klavye ve fare", "input-keyboard-symbolic", (
+    Page("terminal", "Terminal", "utilities-terminal-symbolic", (
+        Group("Şeffaflık ve Bulanıklık", (
+            Item("spin", TERMINAL_SCHEMA, "opacity", "Opaklık (%)",
+                 "100 tam opak, düşük değer daha şeffaf", range=(30, 100, 5, 0)),
+            Item("spin", TERMINAL_SCHEMA, "unfocused-opacity",
+                 "Arka plandaki terminal opaklığı (%)",
+                 "Odakta olmayan terminal pencerelerinin saydamlığı", range=(30, 100, 5, 0)),
+            switch(TERMINAL_SCHEMA, "blur", "Arka plan bulanıklığı (Blur)",
+                   "Terminal arkasındaki masaüstü ve pencerelere buzlu cam efekti uygular"),
+            Item("spin", TERMINAL_SCHEMA, "blur-radius", "Bulanıklık yoğunluğu",
+                 "0 kapalı, yüksek değer daha yoğun buzlu cam", range=(0, 60, 2, 0)),
+            Item("spin", TERMINAL_SCHEMA, "blur-brightness", "Arka plan parlaklığı",
+                 "Düşük değer arka planı koyulaştırır, yazıları daha okunaklı yapar",
+                 range=(0.2, 1.0, 0.05, 2)),
+            switch(TERMINAL_SCHEMA, "blur-only-focused",
+                   "Yalnızca etkin pencerede bulanıklık",
+                   "Açıkken odak dışı terminallerin bulanıklığı kapatılır"),
+            switch(TERMINAL_SCHEMA, "disable-in-fullscreen", "Tam ekranda opak yap",
+                   "Tam ekran terminalde şeffaflık ve bulanıklığı geçici olarak kapatır"),
+        ), switch=(TERMINAL, "Terminal şeffaflığı ve bulanıklık",
+                   "Harici eklenti gerektirmeden terminal pencerelerine saydamlık ve buzlu cam uygular")),
+        Group("GNOME Terminal", (
+            choice(GNOME_TERMINAL, "theme-variant", "Tema",
+                   ("system", "Sistem"),
+                   ("dark", "Koyu"),
+                   ("light", "Açık")),
+            switch(GNOME_TERMINAL, "default-show-menubar", "Menü çubuğunu göster"),
+            choice(GNOME_TERMINAL, "tab-position", "Sekme konumu",
+                   ("top", "Üstte"),
+                   ("bottom", "Altta")),
+            choice(GNOME_TERMINAL, "tab-policy", "Sekme çubuğu",
+                   ("automatic", "Gerektiğinde"),
+                   ("always", "Her zaman")),
+            choice(GNOME_TERMINAL, "new-terminal-mode", "Yeni terminal",
+                   ("window", "Yeni pencerede"),
+                   ("tab", "Yeni sekmede")),
+            switch(GNOME_TERMINAL, "confirm-close", "Kapatırken sor"),
+        )),
+    )),
+    Page("timex", "Timex", "alarm-symbolic", (
+        Group("Genel", (
+            switch(MAC_SCHEMA, "show-timex", "Üst çubukta Timex'i göster",
+                   "Pencere menüsünün yanında mola ve çalışma zamanlayıcısı"),
+            Item("spin", MAC_SCHEMA, "timex-custom-minutes", "Varsayılan özel süre (dakika)",
+                 "Menüdeki özel süre kutusunun başlangıç değeri", range=(1, 720, 1, 0)),
+            Item("spin", MAC_SCHEMA, "timex-snooze-minutes", "Erteleme süresi (dakika)",
+                 "Alarm çalarken erteleme ve süre ekleme miktarı", range=(1, 60, 1, 0)),
+        ), "Üst çubuktaki Timex menüsünden hızlı geri sayım başlatabilirsiniz. "
+           "Mac üst çubuğu bileşeni açıkken görünür."),
+        Group("Panel Alarmı ve Bildirim", (
+            switch(MAC_SCHEMA, "timex-flash-top-panel", "Üst panel kırmızı yanıp sönsün",
+                   "Süre bitince üst çubuk alarm gibi kırmızı yanıp söner"),
+            switch(MAC_SCHEMA, "timex-flash-bottom-panel", "Alt panel (Dock) kırmızı yanıp sönsün",
+                   "Süre bitince alt panel alarm gibi kırmızı yanıp söner"),
+            choice(MAC_SCHEMA, "timex-flash-speed", "Yanıp sönme hızı",
+                   ("slow", "Yavaş"),
+                   ("normal", "Normal"),
+                   ("fast", "Hızlı (Acil alarm)")),
+            switch(MAC_SCHEMA, "timex-sound", "Alarm sesi çal",
+                   "Süre dolunca sistem alarm sesi çalar"),
+            switch(MAC_SCHEMA, "timex-sound-repeat", "Alarm sesini tekrarla",
+                   "Alarm kapatılana kadar sesi aralıklarla tekrar çalar"),
+            switch(MAC_SCHEMA, "timex-notify", "Masaüstü bildirimi göster",
+                   "Süre bitince ekranda bildirim balonu gösterir"),
+        )),
+        Group("Süre Bitince Otomatik İşlem", (
+            choice(MAC_SCHEMA, "timex-end-action", "Süre dolunca",
+                   ("none", "Yalnızca alarm"),
+                   ("logout-dialog", "Oturumu kapat bildirisi aç"),
+                   ("poweroff-dialog", "Bilgisayarı kapat bildirisi aç"),
+                   ("lock-screen", "Ekranı kilitle"),
+                   ("suspend", "Uyku moduna geç"),
+                   subtitle="Süre bittiğinde seçilen bildiri veya sistem işlemi çalışır"),
+        )),
+    )),
+    Page("widgets", "Widget", "view-grid-symbolic", (
+        Group("Genel", (
+            switch(MAC_SCHEMA, "show-widgets", "Masaüstünde widget'ları göster",
+                   "Takvim, analog saat, fotoğraf, hava durumu ve internet radyosu kartları"),
+            switch(MAC_SCHEMA, "widgets-locked", "Widget'ları kilitle",
+                   "Açıkken taşıma ve boyutlandırma kapatılır; tıklamalar ilgili uygulamayı açar"),
+            choice(MAC_SCHEMA, "widgets-position", "Varsayılan konum",
+                   ("left", "Sol üst"), ("right", "Sağ üst"),
+                   subtitle="Elle taşınmamış widget'ların başlangıç köşesi"),
+        ), "Widget'ları masaüstünde sürükleyerek taşıyabilir, sağ alt köşeden "
+           "tutarak boyutlandırabilirsiniz. Mac üst çubuğu bileşeni açıkken görünür."),
+        Group("Takvim", (
+            switch(MAC_SCHEMA, "show-widget-calendar", "Takvim widget'ını göster"),
+            Item("spin", MAC_SCHEMA, "widget-calendar-size", "Boyut (piksel)",
+                 "Genişlik ve yükseklik aynı oranda değişir", range=(120, 420, 10, 0)),
+        )),
+        Group("Analog Saat", (
+            switch(MAC_SCHEMA, "show-widget-clock", "Analog saat widget'ını göster"),
+            Item("spin", MAC_SCHEMA, "widget-clock-size", "Boyut (piksel)",
+                 "Genişlik ve yükseklik aynı oranda değişir", range=(120, 420, 10, 0)),
+        )),
+        Group("Fotoğraf", (
+            switch(MAC_SCHEMA, "show-widget-photo", "Fotoğraf widget'ını göster"),
+            Item("widget-photo", MAC_SCHEMA, "widget-photo", "Fotoğraf kartı resmi"),
+            Item("spin", MAC_SCHEMA, "widget-photo-width", "Genişlik (piksel)",
+                 range=(140, 640, 10, 0)),
+            Item("spin", MAC_SCHEMA, "widget-photo-height", "Yükseklik (piksel)",
+                 range=(100, 480, 10, 0)),
+        )),
+        Group("Hava Durumu", (
+            switch(MAC_SCHEMA, "show-widget-weather", "Hava durumu widget'ını göster"),
+            Item("text", MAC_SCHEMA, "weather-postal-code", "Posta kodu"),
+            choice(MAC_SCHEMA, "weather-country", "Ülke",
+                   ("DE", "Almanya"), ("TR", "Türkiye"), ("AT", "Avusturya"),
+                   ("CH", "İsviçre"), ("NL", "Hollanda"), ("BE", "Belçika"),
+                   ("FR", "Fransa"), ("IT", "İtalya"), ("ES", "İspanya"),
+                   ("GB", "Birleşik Krallık"), ("US", "ABD"),
+                   subtitle="Türkiye'de tahmin, posta kodunun il merkezi için gösterilir"),
+            choice(MAC_SCHEMA, "weather-days", "Tahmin süresi",
+                   ("3", "3 gün"), ("7", "7 gün")),
+            Item("spin", MAC_SCHEMA, "widget-weather-width", "Genişlik (piksel)",
+                 "Yükseklik aynı oranda değişir", range=(240, 640, 10, 0)),
+        ), "Posta kodu zippopotam.us ile konuma çevrilir, tahmin open-meteo.com'dan alınır. "
+           "Posta kodu boşken internete bağlanılmaz."),
+        Group("İnternet Radyosu", (
+            switch(MAC_SCHEMA, "show-widget-radio", "İnternet radyosu widget'ını göster",
+                   "Kapatınca çalan yayın da durur"),
+            Item("stations", MAC_SCHEMA, "radio-stations", "İstasyonlar"),
+            Item("spin", MAC_SCHEMA, "radio-volume", "Ses düzeyi (%)", range=(0, 100, 5, 0)),
+            Item("spin", MAC_SCHEMA, "widget-radio-width", "Genişlik (piksel)",
+                 "Yükseklik aynı oranda değişir", range=(260, 640, 10, 0)),
+        ), "En çok 5 istasyon eklenir. Çalan parça, yayın bu bilgiyi gönderiyorsa görünür. "
+           "Oynat düğmesine basılmadan yayına bağlanılmaz."),
+    )),
+    Page("input", "Input", "input-keyboard-symbolic", (
         Group("Klavye", (
             Item("caps", INPUT, "xkb-options", "Caps Lock tuşu"),
         )),
+        Group("Mac klavyesi", (
+            Item("xkb", INPUT, "xkb-options", "Sol taraf", choices=(
+                ("", "Varsayılan"),
+                ("ctrl:swap_lwin_lctl", "⌘ Cmd ↔ ⌃ Ctrl"),
+                ("altwin:swap_lalt_lwin", "⌘ Cmd ↔ ⌥ Option"),
+                ("ctrl:swap_lalt_lctl", "⌥ Option ↔ ⌃ Ctrl"),
+                ("ctrl:swap_lalt_lctl_lwin", "Üçünü kaydır"),
+            ), replaces=("altwin:swap_alt_win", "altwin:ctrl_alt_win", "altwin:ctrl_win",
+                         "altwin:alt_win", "altwin:meta_win", "altwin:left_meta_win",
+                         "altwin:hyper_win", "ctrl:lctrl_meta")),
+            Item("xkb", INPUT, "xkb-options", "Sağ ⌘ Cmd", choices=(
+                ("", "Varsayılan (Super)"),
+                ("altwin:ctrl_rwin", "Ctrl"),
+                ("ctrl:swap_rwin_rctl", "Sağ Ctrl ile yer değiştir"),
+                ("lv3:rwin_switch", "AltGr"),
+            )),
+        ), "Cmd, Option ve Ctrl tuşlarının yerini değiştirir. "
+           "Seçim hemen uygulanır ve bağlı tüm klavyeleri etkiler. "
+           "Sağ ⌥ Option, @ ve # gibi işaretler için AltGr olarak kalır."),
         Group("Dokunmatik yüzey", (
             switch(TOUCHPAD, "tap-to-click", "Dokunarak tıklama"),
             switch(TOUCHPAD, "natural-scroll", "Doğal kaydırma"),
@@ -190,169 +341,71 @@ PAGES = (
                    "Orta tıklamayla yapıştırma"),
         )),
     )),
-    Page("mac", "Mac klavyesi", "preferences-desktop-keyboard-shortcuts-symbolic", (
-        Group("Tuşların yerini değiştir", (
-            Item("xkb", INPUT, "xkb-options", "Sol taraf", choices=(
-                ("", "Varsayılan"),
-                ("ctrl:swap_lwin_lctl", "⌘ Cmd ↔ ⌃ Ctrl"),
-                ("altwin:swap_lalt_lwin", "⌘ Cmd ↔ ⌥ Option"),
-                ("ctrl:swap_lalt_lctl", "⌥ Option ↔ ⌃ Ctrl"),
-                ("ctrl:swap_lalt_lctl_lwin", "Üçünü kaydır"),
-            ), replaces=("altwin:swap_alt_win", "altwin:ctrl_alt_win", "altwin:ctrl_win",
-                         "altwin:alt_win", "altwin:meta_win", "altwin:left_meta_win",
-                         "altwin:hyper_win", "ctrl:lctrl_meta")),
-            Item("xkb", INPUT, "xkb-options", "Sağ ⌘ Cmd", choices=(
-                ("", "Varsayılan (Super)"),
-                ("altwin:ctrl_rwin", "Ctrl"),
-                ("ctrl:swap_rwin_rctl", "Sağ Ctrl ile yer değiştir"),
-                ("lv3:rwin_switch", "AltGr"),
-            )),
-        ), "Seçim hemen uygulanır ve bağlı tüm klavyeleri etkiler. "
-           "Sağ ⌥ Option, @ ve # gibi işaretler için AltGr olarak kalır."),
-    )),
 )
 
 
-# GNOME Shell bileşenlerinin sayfaları. Her sayfanın adı bileşenin adıyla aynıdır.
+# GNOME Shell bileşenlerinin sayfaları. Adı bir bileşenin adıyla aynı olan sayfa, o bileşenin
+# sayfasıdır (ComponentPage); ötekiler yalnızca buradaki bölümleri gösterir.
 COMPONENT_PAGES = (
-    Page(PANEL_COMPONENT.name, "Panel", "view-dual-symbolic", (
-        Group("Yerleşim", (
-            switch(PANEL, "atolye-merged", "Üst ve alt paneli birleştir",
-                   "Başlat, Files ve uygulamalar tek grup olur, saat ve simgeler sağda durur"),
-            Item("monitor-choice", PANEL, "panel-positions", "Konum",
-                 "Tek panel altta ya da üstte durabilir", choices=(
-                     ("BOTTOM", "Altta"), ("TOP", "Üstte"), ("LEFT", "Solda"), ("RIGHT", "Sağda"),
-                 ), fallback="panel-position"),
-            Item("monitor-spin", PANEL, "panel-sizes", "Kalınlık (piksel)",
-                 range=(16, 128, 2, 0), fallback="panel-size"),
-            Item("monitor-choice", PANEL, "panel-lengths", "Uzunluk", choices=(
-                (100, "Ekran boyunca"), (80, "%80"), (60, "%60"), (40, "%40"),
-                (-1, "İçeriği kadar"),
-            ), fallback=100, panels="split"),
-            Item("monitor-choice", PANEL, "panel-anchors", "Hizalama",
-                 "Panel ekran boyunca uzanmıyorsa geçerlidir", choices=(
-                     ("START", "Başta"), ("MIDDLE", "Ortada"), ("END", "Sonda"),
-                 ), fallback="MIDDLE", panels="split"),
+    Page(PANEL_COMPONENT.name, "Dock", "view-dual-symbolic", (
+        Group("Dock", (
+            Item("monitor-spin", PANEL, "panel-sizes", "Boyut",
+                 range=(36, 80, 2, 0), fallback="panel-size"),
+            switch(PANEL, "animate-appicon-hover", "Büyütme",
+                   "Fare üzerine gelince simgeler büyür"),
+            Item("monitor-choice", PANEL, "panel-positions", "Ekrandaki konumu", choices=(
+                ("BOTTOM", "Altta"), ("LEFT", "Solda"), ("RIGHT", "Sağda"),
+            ), fallback="panel-position"),
+            switch(PANEL, "intellihide", "Dock'u otomatik gizle ve göster",
+                   "Yalnızca bir pencere Dock'un alanına girdiğinde gizlenir"),
+            Item("spin", PANEL, "trans-panel-opacity", "Opaklık",
+                 "0 saydam, 1 opak", range=(0, 1, 0.05, 2)),
+            switch(PANEL, "show-running-apps", "Açık uygulama göstergeleri",
+                   "Çalışan uygulamaları Dock'ta göster"),
+            switch(MAC_SCHEMA, "show-dock-extras", "İndirilenler ve Çöp Kutusu",
+                   "Dock'un sağ tarafında göster"),
             switch(PANEL, "multi-monitors", "Tüm ekranlarda göster"),
-            switch(PANEL, "stockgs-keep-top-panel", "GNOME üst çubuğunu da göster", panels="split"),
-        ), "Konum ve kalınlık tüm ekranlara uygulanır."),
-        Group("Paneldeki yerler", (
-            Item("choice", PANEL, "atolye-group-position", "Grubun yeri", choices=(
-                ("left", "Solda"), ("center", "Ortada"), ("right", "Sağda"),
-            ), panels="merged"),
-            Item("order", MAC_SCHEMA, "group-order", "Grubun sırası",
-                 "Soldan sağa, menüdeki satır için de geçerlidir", choices=(
-                ("start", "Kullanıcı (başlat düğmesi)"), ("search", "Arama kutusu"),
-                ("settings", "Ayarlar düğmesi"), ("shutdown", "Kapatma düğmesi"),
-                ("files", "Files menüsü"), ("apps", "Uygulamalar"),
-                ("extras", "İndirilenler ve çöp kutusu"),
-            ), panels="merged"),
-        ), "Tek panelde bunlar yan yana, tek grup olarak durur. Sıra, Mac düzeni açıkken geçerlidir."),
-        Group("Kullanıcı ve arama", (
-            Item("photo", USER, "photo", "Fotoğraf"),
-            switch(USER, "photo-on-panel", "Panelde fotoğrafı göster",
-                   "Tıklayınca başlat menüsü açılır. Kapalıyken yerinde dokuz nokta durur"),
-            Item("spin", USER, "panel-photo-size", "Fotoğrafın boyutu (piksel)",
-                 "Panele sığmazsa küçülür", range=(16, 96, 2, 0)),
-            Item("choice", MAC_SCHEMA, "row-place", "Arama, ayarlar ve kapatma",
-                 choices=(("menu", "Başlat menüsünün altında"), ("panel", "Panelde"))),
-            Item("spin", MAC_SCHEMA, "search-width", "Paneldeki aramanın genişliği (piksel)",
-                 "Arama paneldeyken geçerlidir, sığmazsa daralır", range=(120, 600, 10, 0)),
-            Item("choice", MAC_SCHEMA, "row-position", "Paneldeki yeri",
-                 "Kullanıcı düğmesi ve paneldeyse diğerleri birlikte taşınır", choices=(
-                     ("group", "Uygulamalarla aynı grupta"), ("left", "Ayrı, en solda"),
-                     ("right", "Ayrı, sağdaki simgelerin yanında"),
-                 ), panels="merged"),
-            switch(MAC_SCHEMA, "show-start", "Kullanıcı (başlat düğmesi)"),
-            switch(MAC_SCHEMA, "show-search", "Arama kutusu"),
-            switch(MAC_SCHEMA, "show-settings", "Ayarlar düğmesi"),
-            switch(MAC_SCHEMA, "show-lock", "Kilitleme düğmesi", "Yalnızca menüde bulunur"),
-            switch(MAC_SCHEMA, "show-shutdown", "Kapatma düğmesi"),
-        ), "Mac düzeni açıkken geçerlidir. Fotoğraf yalnızca panelde kullanılır, "
-           "giriş ekranındaki hesap fotoğrafın değişmez."),
-        Group("Düğmeler", (
-            Item("spin", MAC_SCHEMA, "bar-height", "Üst panelin kalınlığı (piksel)",
-                 range=(24, 64, 1, 0), panels="split"),
-            switch(MAC_SCHEMA, "custom-opacity", "Üst panelin saydamlığını kendin ayarla",
-                   panels="split"),
-            Item("spin", MAC_SCHEMA, "bar-opacity", "Üst panelin opaklığı",
-                 "0 tamamen saydam, 1 tamamen dolu", range=(0, 1, 0.05, 2), panels="split"),
-            switch(MAC_SCHEMA, "show-files", "Files menüsü"),
-            switch(MAC_SCHEMA, "show-clock", "Tarih ve saat"),
-            switch(MAC_SCHEMA, "show-wifi", "Wi-Fi düğmesi"),
-            switch(MAC_SCHEMA, "show-battery", "Pil düğmesi"),
-            switch(MAC_SCHEMA, "show-control-center", "Denetim Merkezi"),
-            switch(MAC_SCHEMA, "clock-in-status", "Saati simgelerin yanına al",
-                   "Kapalıyken tarih ve saat üst panelin ortasında durur", panels="split"),
-            Item("order", MAC_SCHEMA, "status-order", "Sağdaki simgelerin sırası",
-                 "Soldan sağa", choices=(
-                     ("clock", "Tarih ve saat"), ("wifi", "Wi-Fi"),
-                     ("battery", "Pil"), ("control-center", "Denetim Merkezi"),
-                 )),
-        ), switch=(MAC, "Mac düzenini kullan",
-                   "Kullanıcı, arama ve Files, sağda ayrı düğmeler, uygulamaların yanında "
-                   "İndirilenler ve çöp kutusu")),
-        Group("Başlat menüsü", (
-            switch(START_SCHEMA, "show-recent", "Son belgeleri göster",
-                   "Son açtığın dört dosya sabitlenmiş uygulamaların altında durur"),
+        )),
+        Group("Başlat Menüsü", (
+            switch(START_SCHEMA, "show-recent", "Son belgeleri göster"),
+            switch(PANEL, "hide-overview-on-startup", "Oturum açılınca masaüstünü göster",
+                   "Kapalıysa Etkinlikler görünümü açılır"),
         ), switch=(
             START, "Başlat menüsünü kullan",
-            "Super tuşu ve başlat düğmesiyle açılır, Atölye Panel açıkken çalışır")),
-        Group("Simge aralığı", (
-            Item("app-gap", PANEL, "appicon-margin", "Uygulama simgelerinin arası (piksel)",
-                 "Daha da sıklaştırmak için “Simge iç boşluğu” değerini düşür",
-                 range=(8, 80, 2, 0)),
+            "Super tuşu ve Dock düğmesiyle sabitlenmiş uygulamaları açar")),
+    )),
+    Page("top-panel", "Top Panel", "focus-top-bar-symbolic", (
+        Group("Üst Çubuk", (
+            Item("spin", MAC_SCHEMA, "bar-opacity", "Üst çubuk opaklığı",
+                 "0 saydam, 1 opak", range=(0, 1, 0.05, 2)),
+            switch(MAC_SCHEMA, "show-app-menus", "Uygulama menüleri",
+                   "Etkin uygulama adı, Dosya, Görünüm, Git ve Pencere"),
+            switch(MAC_SCHEMA, "show-wifi", "Wi-Fi"),
+            switch(MAC_SCHEMA, "show-battery", "Pil"),
+            switch(IFACE, "show-battery-percentage", "Pil yüzdesini göster"),
+            switch(MAC_SCHEMA, "show-search", "Spotlight (Arama)"),
+            switch(MAC_SCHEMA, "show-control-center", "Denetim Merkezi"),
+            Item("order", MAC_SCHEMA, "status-order", "Sağdaki simgelerin sırası",
+                 "Soldan sağa", choices=(
+                     ("battery", "Pil"),
+                     ("wifi", "Wi-Fi"),
+                     ("search", "Spotlight (Arama)"),
+                     ("control-center", "Denetim Merkezi"),
+                     ("clock", "Tarih ve saat"),
+                 )),
+        ), switch=(MAC, "Mac üst çubuğunu kullan",
+                   "Sistem menüsü, etkin uygulama, Spotlight ve Denetim Merkezi")),
+        Group("Üst Çubuk Simge Aralığı", (
             Item("spin", TOPBAR_SCHEMA, "icon-spacing", "Durum simgelerinin arası (piksel)",
                  "0 iken simgeler bitişik durur", range=(0, 60, 1, 0)),
         ), switch=(TOPBAR, "Durum simgelerinin arasını ayarla",
-                   "Saat, pil ve ses gibi simgeleri eşit aralıkla dizer")),
-        Group("Görünüm", (
-            switch(PANEL, "trans-use-custom-opacity", "Saydamlığı kendin ayarla"),
-            Item("spin", PANEL, "trans-panel-opacity", "Opaklık",
-                 "0 tamamen saydam, 1 tamamen dolu", range=(0, 1, 0.05, 2)),
-            Item("spin", PANEL, "panel-side-margins", "Yan boşluk", range=(0, 100, 2, 0)),
-            Item("spin", PANEL, "panel-top-bottom-margins", "Üst ve alt boşluk",
-                 range=(0, 100, 2, 0)),
-            Item("spin", PANEL, "global-border-radius", "Köşe yuvarlaklığı",
-                 range=(0, 5, 1, 0)),
-            Item("spin", PANEL, "appicon-padding", "Simge iç boşluğu", range=(0, 32, 1, 0)),
-        )),
-        Group("Uygulamalar", (
-            switch(PANEL, "show-favorites", "Sabitlenen uygulamaları göster"),
-            switch(PANEL, "show-running-apps", "Çalışan uygulamaları göster"),
-            switch(PANEL, "group-apps", "Aynı uygulamanın pencerelerini grupla"),
-            switch(PANEL, "isolate-workspaces", "Yalnızca bu çalışma alanındakileri göster"),
-            switch(PANEL, "show-window-previews", "Üzerine gelince pencere önizlemesi"),
-            choice(PANEL, "click-action", "Çalışan uygulamaya tıklayınca",
-                   ("CYCLE-MIN", "Pencereler arasında geç, sonra küçült"),
-                   ("CYCLE", "Pencereler arasında geç"),
-                   ("TOGGLE-SHOWPREVIEW", "Önizlemeleri göster"),
-                   ("MINIMIZE", "Küçült"),
-                   ("RAISE", "Öne getir"),
-                   ("LAUNCH", "Yeni pencere aç"),
-                   ("TOGGLE-CYCLE", "Aç ya da pencereler arasında geç"),
-                   ("TOGGLE-SPREAD", "Pencereleri yan yana göster"),
-                   ("QUIT", "Kapat")),
-            choice(PANEL, "dot-style-focused", "Etkin uygulama işareti",
-                   ("METRO", "Metro"), ("DOTS", "Noktalar"), ("SQUARES", "Kareler"),
-                   ("DASHES", "Çizgiler"), ("SEGMENTED", "Parçalı"), ("SOLID", "Düz"),
-                   ("CILIORA", "Ciliora")),
-            choice(PANEL, "dot-position", "İşaretin yeri",
-                   ("BOTTOM", "Altta"), ("TOP", "Üstte"), ("LEFT", "Solda"), ("RIGHT", "Sağda")),
-        )),
-        Group("Davranış", (
-            switch(PANEL, "intellihide", "Paneli otomatik gizle"),
-            switch(PANEL, "intellihide-hide-from-windows", "Yalnızca pencere üstüne gelince gizle"),
-            switch(PANEL, "hide-overview-on-startup", "Oturum açılınca masaüstünü göster",
-                   "Kapalıysa Etkinlikler görünümü açılır"),
-        )),
-        Group("Saat ve pil", (
-            switch(IFACE, "clock-show-weekday", "Haftanın günü"),
-            switch(IFACE, "clock-show-date", "Tarih"),
-            switch(IFACE, "clock-show-seconds", "Saniye"),
+                   "Saat, pil ve diğer simgeleri eşit aralıkla dizer")),
+        Group("Saat ve Tarih", (
+            switch(IFACE, "clock-show-weekday", "Haftanın gününü göster"),
+            switch(IFACE, "clock-show-date", "Tarihi göster"),
+            switch(IFACE, "clock-show-seconds", "Saniyeyi göster"),
             choice(IFACE, "clock-format", "Saat biçimi",
                    ("24h", "24 saat"), ("12h", "12 saat")),
-            switch(IFACE, "show-battery-percentage", "Pil yüzdesi"),
         )),
     )),
 )

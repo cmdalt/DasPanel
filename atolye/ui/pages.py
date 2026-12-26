@@ -296,7 +296,7 @@ class ProfilesPage(Adw.PreferencesPage):
 
     def _reset(self):
         confirm(self.window, "Varsayılanlara dönülsün mü?",
-                "Bu uygulamadaki tüm ayarlar GNOME varsayılanına döner. "
+                "Bu uygulamadaki tüm ayarlar varsayılan değerine döner. "
                 "Önce mevcut ayarlar yedeklenir.",
                 "Sıfırla", lambda: self._apply(profiles.reset_all), destructive=True)
 

@@ -33,6 +33,8 @@
 .baslat-tile { width: 111px; border-radius: 8px; padding: 10px 2px 6px 2px; }
 .baslat-tile-box { spacing: 8px; }
 .baslat-tile-label { font-size: 0.92em; text-align: center; }
+.baslat-tile-placeholder { background-color: rgba(255,255,255,0.08); box-shadow: inset 0 0 0 1px rgba(255,255,255,0.24); }
+.baslat-drag-ghost { background-color: rgba(54,51,64,0.92); border: 1px solid rgba(255,255,255,0.32); box-shadow: 0 8px 20px rgba(0,0,0,0.45); color: #ffffff; }
 .baslat-documents-title { height: 26px; padding: 12px 0 6px 4px; }
 .baslat-item { border-radius: 8px; padding: 7px 10px; }
 .baslat-document { height: 26px; padding: 6px 4px; }

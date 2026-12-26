@@ -8,6 +8,7 @@ Gerekli araçlar: glib-compile-schemas, msgfmt
 import json
 import re
 import shutil
+import struct
 import subprocess
 import sys
 from pathlib import Path
@@ -33,6 +34,105 @@ def guard(target, class_name):
             f"export default class {class_name} extends GuardedExtension {{")
 
 
+def _po_unescape(text):
+    """PO string içindeki kaçış dizilerini çözer."""
+    out = []
+    i = 0
+    while i < len(text):
+        ch = text[i]
+        if ch == "\\" and i + 1 < len(text):
+            nxt = text[i + 1]
+            out.append({"n": "\n", "t": "\t", "r": "\r", "\\": "\\", '"': '"'}.get(nxt, nxt))
+            i += 2
+        else:
+            out.append(ch)
+            i += 1
+    return "".join(out)
+
+
+def compile_po(po_path, mo_path):
+    """msgfmt olmadığında temel PO -> MO derleyici (gettext LE 0x950412de)."""
+    messages = {}
+    msgid = msgstr = None
+    field = None
+    skip_entry = False
+
+    def flush():
+        nonlocal msgid, msgstr, field, skip_entry
+        if not skip_entry and msgid is not None and msgstr is not None and (msgid == "" or msgstr != ""):
+            messages[msgid] = msgstr
+        msgid = msgstr = field = None
+        skip_entry = False
+
+    for raw in po_path.read_text(encoding="utf-8").splitlines():
+        line = raw.strip()
+        if not line:
+            flush()
+            continue
+        if line.startswith("#"):
+            if line.startswith("#,") and "fuzzy" in line:
+                skip_entry = True
+            continue
+        if line.startswith("msgid_plural ") or line.startswith("msgstr["):
+            # Çoğul biçimleri basit yedek derleyicide atlanır.
+            skip_entry = True
+            field = None
+            continue
+        if line.startswith("msgctxt "):
+            skip_entry = True
+            field = None
+            continue
+        if line.startswith("msgid "):
+            flush()
+            m = re.match(r'^msgid\s+"(.*)"$', line)
+            if m:
+                msgid = _po_unescape(m.group(1))
+                field = "msgid"
+        elif line.startswith("msgstr "):
+            m = re.match(r'^msgstr\s+"(.*)"$', line)
+            if m:
+                msgstr = _po_unescape(m.group(1))
+                field = "msgstr"
+        elif line.startswith('"') and line.endswith('"') and field:
+            chunk = _po_unescape(line[1:-1])
+            if field == "msgid" and msgid is not None:
+                msgid += chunk
+            elif field == "msgstr" and msgstr is not None:
+                msgstr += chunk
+    flush()
+
+    keys = sorted(messages.keys(), key=lambda s: s.encode("utf-8"))
+    kencoded = [k.encode("utf-8") for k in keys]
+    vencoded = [messages[k].encode("utf-8") for k in keys]
+    n = len(keys)
+    header_size = 7 * 4
+    table_size = n * 8
+    orig_offset = header_size
+    trans_offset = orig_offset + table_size
+    data_offset = trans_offset + table_size
+
+    orig_table = []
+    trans_table = []
+    orig_blob = bytearray()
+    trans_blob = bytearray()
+    for kb, vb in zip(kencoded, vencoded):
+        orig_table.append((len(kb), data_offset + len(orig_blob)))
+        orig_blob.extend(kb + b"\x00")
+    trans_base = data_offset + len(orig_blob)
+    for vb in vencoded:
+        trans_table.append((len(vb), trans_base + len(trans_blob)))
+        trans_blob.extend(vb + b"\x00")
+
+    with mo_path.open("wb") as f:
+        f.write(struct.pack("<Iiiiiii", 0x950412DE, 0, n, orig_offset, trans_offset, 0, 0))
+        for length, off in orig_table:
+            f.write(struct.pack("<ii", length, off))
+        for length, off in trans_table:
+            f.write(struct.pack("<ii", length, off))
+        f.write(orig_blob)
+        f.write(trans_blob)
+
+
 def finish(target, component, version, domain, patch=None):
     """Metadata, ayar şemaları ve çeviriler."""
     source = ROOT / "third_party" / component.name
@@ -49,10 +149,15 @@ def finish(target, component, version, domain, patch=None):
     if patch:
         patch(target)
     subprocess.run(("glib-compile-schemas", "--strict", target / "schemas"), check=True)
+    msgfmt = shutil.which("msgfmt")
     for po in sorted((source / "po").glob("*.po")):
         folder = target / "locale" / po.stem / "LC_MESSAGES"
         folder.mkdir(parents=True)
-        subprocess.run(("msgfmt", "-o", folder / f"{domain}.mo", po), check=True)
+        mo = folder / f"{domain}.mo"
+        if msgfmt:
+            subprocess.run((msgfmt, "-o", mo, po), check=True)
+        else:
+            compile_po(po, mo)
 
 
 def build_panel(output):
@@ -80,25 +185,605 @@ def build_panel(output):
             "if (SETTINGS?.get_boolean('prefs-opened'))")
     replace(target / "appIcons.js", "_('Dash to Panel Settings')", "'Panel ayarları'")
     merge_top_bar(target)
+    dodge_floating_dock(target)
+    draggable_show_apps(target)
     finish(target, PANEL, 74, "dash-to-panel", add_merged_key)
 
 
 def add_merged_key(target):
-    """Birleştirme kapatılınca üst çubuk geri gelsin diye onu korumak da varsayılan olur."""
-    replace(target / "schemas/org.gnome.shell.extensions.dash-to-panel.gschema.xml",
+    """Varsayılan düzen macOS'tur: üstte ince menü çubuğu, altta yüzen cam Dock."""
+    schema = target / "schemas/org.gnome.shell.extensions.dash-to-panel.gschema.xml"
+    replace(schema,
             '    <key type="b" name="stockgs-keep-top-panel">\n      <default>false</default>\n',
             '    <key type="b" name="atolye-merged">\n'
-            "      <default>true</default>\n"
+            "      <default>false</default>\n"
             "      <summary>Üst çubuk ile panel tek panel olsun</summary>\n"
             "    </key>\n"
             '    <key type="s" name="atolye-group-position">\n'
             "      <choices>\n"
             "        <choice value='left'/><choice value='center'/><choice value='right'/>\n"
             "      </choices>\n"
-            "      <default>'center'</default>\n"
+            "      <default>'left'</default>\n"
             "      <summary>Tek panelde uygulama grubunun yeri</summary>\n"
             "    </key>\n"
+            '    <key type="i" name="atolye-show-apps-index">\n'
+            "      <default>-1</default>\n"
+            "      <summary>Başlat düğmesinin Dock içindeki sırası</summary>\n"
+            "    </key>\n"
             '    <key type="b" name="stockgs-keep-top-panel">\n      <default>true</default>\n')
+    for old, new in (
+        ('    <key type="i" name="panel-size">\n      <default>48</default>\n',
+         '    <key type="i" name="panel-size">\n      <default>50</default>\n'),
+        ('    <key type="i" name="panel-top-bottom-margins">\n        <default>0</default>\n',
+         '    <key type="i" name="panel-top-bottom-margins">\n        <default>8</default>\n'),
+        ('    <key type="i" name="global-border-radius">\n        <default>0</default>\n',
+         '    <key type="i" name="global-border-radius">\n        <default>5</default>\n'),
+        ('    <key type="b" name="trans-use-custom-opacity">\n      <default>false</default>\n',
+         '    <key type="b" name="trans-use-custom-opacity">\n      <default>true</default>\n'),
+        ('    <key type="d" name="trans-panel-opacity">\n      <default>0.4</default>\n',
+         '    <key type="d" name="trans-panel-opacity">\n      <default>0.45</default>\n'),
+        ('    <key type="b" name="trans-use-custom-bg">\n      <default>false</default>\n',
+         '    <key type="b" name="trans-use-custom-bg">\n      <default>true</default>\n'),
+        ('    <key type="s" name="trans-bg-color">\n      <default>"#000"</default>\n',
+         '    <key type="s" name="trans-bg-color">\n      <default>"#1c1e26"</default>\n'),
+        ('    <key name="dot-style-focused" enum="org.gnome.shell.extensions.dash-to-panel.dotStyle">\n      <default>\'METRO\'</default>\n',
+         '    <key name="dot-style-focused" enum="org.gnome.shell.extensions.dash-to-panel.dotStyle">\n      <default>\'DOTS\'</default>\n'),
+        ('    <key name="dot-style-unfocused" enum="org.gnome.shell.extensions.dash-to-panel.dotStyle">\n      <default>\'METRO\'</default>\n',
+         '    <key name="dot-style-unfocused" enum="org.gnome.shell.extensions.dash-to-panel.dotStyle">\n      <default>\'DOTS\'</default>\n'),
+        ('    <key type="i" name="dot-size">\n      <default>3</default>\n',
+         '    <key type="i" name="dot-size">\n      <default>4</default>\n'),
+        ('    <key type="b" name="dot-color-override">\n      <default>false</default>\n',
+         '    <key type="b" name="dot-color-override">\n      <default>true</default>\n'),
+        ('    <key type="s" name="dot-color-1">\n      <default>"#5294e2"</default>\n',
+         '    <key type="s" name="dot-color-1">\n      <default>"rgba(255,255,255,0.88)"</default>\n'),
+        ('    <key type="s" name="dot-color-2">\n      <default>"#5294e2"</default>\n',
+         '    <key type="s" name="dot-color-2">\n      <default>"rgba(255,255,255,0.88)"</default>\n'),
+        ('    <key type="s" name="dot-color-3">\n      <default>"#5294e2"</default>\n',
+         '    <key type="s" name="dot-color-3">\n      <default>"rgba(255,255,255,0.88)"</default>\n'),
+        ('    <key type="s" name="dot-color-4">\n      <default>"#5294e2"</default>\n',
+         '    <key type="s" name="dot-color-4">\n      <default>"rgba(255,255,255,0.88)"</default>\n'),
+        ('    <key type="b" name="focus-highlight">\n      <default>true</default>\n',
+         '    <key type="b" name="focus-highlight">\n      <default>false</default>\n'),
+        ('    <key type="b" name="highlight-appicon-hover">\n      <default>true</default>\n',
+         '    <key type="b" name="highlight-appicon-hover">\n      <default>false</default>\n'),
+        ('    <key name="animate-appicon-hover-animation-type" enum="org.gnome.shell.extensions.dash-to-panel.appIconHoverAnimationType">\n      <default>\'SIMPLE\'</default>\n',
+         '    <key name="animate-appicon-hover-animation-type" enum="org.gnome.shell.extensions.dash-to-panel.appIconHoverAnimationType">\n      <default>\'PLANK\'</default>\n'),
+        ('    <key type="a{sd}" name="animate-appicon-hover-animation-zoom">\n      <default>{\'SIMPLE\':1,\'RIPPLE\':1.25,\'PLANK\':2}</default>\n',
+         '    <key type="a{sd}" name="animate-appicon-hover-animation-zoom">\n      <default>{\'SIMPLE\':1,\'RIPPLE\':1.25,\'PLANK\':1.45}</default>\n'),
+        ('    <key type="i" name="appicon-margin">\n        <default>8</default>\n',
+         '    <key type="i" name="appicon-margin">\n        <default>4</default>\n'),
+        ('    <key type="b" name="hide-overview-on-startup">\n      <default>false</default>\n',
+         '    <key type="b" name="hide-overview-on-startup">\n      <default>true</default>\n'),
+        ('    <key type="b" name="show-window-previews">\n      <default>true</default>\n',
+         '    <key type="b" name="show-window-previews">\n      <default>false</default>\n'),
+        ('    <key type="b" name="intellihide-hide-from-windows">\n      <default>false</default>\n',
+         '    <key type="b" name="intellihide-hide-from-windows">\n      <default>true</default>\n'),
+        ('    <key name="intellihide-behaviour" enum="org.gnome.shell.extensions.dash-to-panel.proximityBehavior">\n      <default>\'FOCUSED_WINDOWS\'</default>\n',
+         '    <key name="intellihide-behaviour" enum="org.gnome.shell.extensions.dash-to-panel.proximityBehavior">\n      <default>\'ALL_WINDOWS\'</default>\n'),
+        ('    <key type="b" name="intellihide">\n      <default>false</default>\n',
+         '    <key type="b" name="intellihide">\n      <default>true</default>\n'),
+        ('    <key type="i" name="leftbox-padding">\n        <default>-1</default>\n',
+         '    <key type="i" name="leftbox-padding">\n        <default>12</default>\n'),
+        ('    <key type="i" name="status-icon-padding">\n        <default>-1</default>\n',
+         '    <key type="i" name="status-icon-padding">\n        <default>10</default>\n'),
+        ('    <key type="i" name="tray-padding">\n        <default>-1</default>\n',
+         '    <key type="i" name="tray-padding">\n        <default>8</default>\n'),
+        ('    <key type="b" name="trans-border-use-custom-color">\n      <default>false</default>\n',
+         '    <key type="b" name="trans-border-use-custom-color">\n      <default>true</default>\n'),
+        ('    <key type="i" name="trans-border-width">\n      <default>1</default>\n',
+         '    <key type="i" name="trans-border-width">\n      <default>10</default>\n'),
+        ('    <key type="d" name="trans-dynamic-anim-target">\n      <default>0.8</default>\n',
+         '    <key type="d" name="trans-dynamic-anim-target">\n      <default>0.5</default>\n'),
+        ('    <key type="i" name="trans-dynamic-anim-time">\n      <default>300</default>\n',
+         '    <key type="i" name="trans-dynamic-anim-time">\n      <default>200</default>\n'),
+        ('    <key type="i" name="trans-dynamic-distance">\n      <default>20</default>\n',
+         '    <key type="i" name="trans-dynamic-distance">\n      <default>0</default>\n'),
+        ('    <key type="d" name="trans-gradient-bottom-opacity">\n      <default>0.2</default>\n',
+         '    <key type="d" name="trans-gradient-bottom-opacity">\n      <default>0.0</default>\n'),
+        ('    <key type="a{si}" name="animate-appicon-hover-animation-extent">\n      <default>{\'RIPPLE\':4,\'PLANK\':4}</default>\n',
+         '    <key type="a{si}" name="animate-appicon-hover-animation-extent">\n      <default>{\'RIPPLE\':4,\'PLANK\':4,\'SIMPLE\':1}</default>\n'),
+    ):
+        replace(schema, old, new)
+
+
+def dodge_floating_dock(target):
+    """Yüzen Dock'un gerçek kapladığı alanı izleyerek yalnızca çakışma olduğunda gizlenmesini sağlar."""
+    intellihide = target / "intellihide.js"
+    proximity = target / "proximity.js"
+    replace(
+        intellihide,
+        "      let watched = SETTINGS.get_boolean('intellihide-hide-from-windows')\n"
+        "        ? this._panelBox.get_parent()\n",
+        "      let clipContainer = this._panelBox.get_parent()\n"
+        "      clipContainer._dtpPanel = this._dtpPanel\n"
+        "      let watched = SETTINGS.get_boolean('intellihide-hide-from-windows')\n"
+        "        ? clipContainer\n",
+    )
+    replace(
+        proximity,
+        "    this._allocationChangedId = actor.connect('notify::allocation', () =>\n"
+        "      this._updateWatchRect(),\n"
+        "    )\n\n"
+        "    this._updateWatchRect()\n"
+        "  }\n\n"
+        "  destroy() {\n"
+        "    this.actor.disconnect(this._allocationChangedId)\n"
+        "  }\n\n"
+        "  _updateWatchRect() {\n"
+        "    let [actorX, actorY] = this.actor.get_position()\n\n"
+        "    this.rect = new Mtk.Rectangle({\n"
+        "      x: actorX - this.threshold[0],\n"
+        "      y: actorY - this.threshold[1],\n"
+        "      width: this.actor.width + this.threshold[0] * 2,\n"
+        "      height: this.actor.height + this.threshold[1] * 2,\n"
+        "    })\n"
+        "  }",
+        "    this._allocationChangedId = actor.connect('notify::allocation', () =>\n"
+        "      this._updateWatchRect(),\n"
+        "    )\n"
+        "    this._panelActor = actor._dtpPanel ?? null\n"
+        "    this._panelAllocationChangedId = this._panelActor\n"
+        "      ? this._panelActor.connect('notify::allocation', () =>\n"
+        "          this._updateWatchRect(),\n"
+        "        )\n"
+        "      : 0\n\n"
+        "    this._updateWatchRect()\n"
+        "  }\n\n"
+        "  destroy() {\n"
+        "    this.actor.disconnect(this._allocationChangedId)\n"
+        "    if (this._panelAllocationChangedId && this._panelActor) {\n"
+        "      this._panelActor.disconnect(this._panelAllocationChangedId)\n"
+        "      this._panelAllocationChangedId = 0\n"
+        "    }\n"
+        "  }\n\n"
+        "  _updateWatchRect() {\n"
+        "    let [actorX, actorY] = this.actor.get_position()\n"
+        "    let x = actorX\n"
+        "    let y = actorY\n"
+        "    let width = this.actor.width\n"
+        "    let height = this.actor.height\n"
+        "    let panel = this.actor._dtpPanel\n\n"
+        "    if (panel?.geom?.dynamic) {\n"
+        "      let alloc = panel.allocation\n"
+        "      if (panel.geom.vertical) {\n"
+        "        let span = alloc ? alloc.y2 - alloc.y1 : 0\n"
+        "        if (span > 0) {\n"
+        "          y = actorY + alloc.y1\n"
+        "          height = span\n"
+        "        }\n"
+        "      } else {\n"
+        "        let span = alloc ? alloc.x2 - alloc.x1 : 0\n"
+        "        if (span > 0) {\n"
+        "          x = actorX + alloc.x1\n"
+        "          width = span\n"
+        "        }\n"
+        "      }\n"
+        "    }\n\n"
+        "    let rect = new Mtk.Rectangle({\n"
+        "      x: Math.round(x - this.threshold[0]),\n"
+        "      y: Math.round(y - this.threshold[1]),\n"
+        "      width: Math.round(width + this.threshold[0] * 2),\n"
+        "      height: Math.round(height + this.threshold[1] * 2),\n"
+        "    })\n"
+        "    let prev = this.rect\n"
+        "    this.rect = rect\n\n"
+        "    if (\n"
+        "      prev &&\n"
+        "      (prev.x !== rect.x ||\n"
+        "        prev.y !== rect.y ||\n"
+        "        prev.width !== rect.width ||\n"
+        "        prev.height !== rect.height)\n"
+        "    )\n"
+        "      this._onRectChanged?.()\n"
+        "  }",
+    )
+    replace(
+        proximity,
+        "    this._watches[this._counter] = watch\n",
+        "    watch._onRectChanged = () => this._queueUpdate()\n"
+        "    this._watches[this._counter] = watch\n",
+    )
+    replace(
+        proximity,
+        "      [global.window_manager, 'switch-workspace', () => this._queueUpdate()],\n",
+        "      [\n"
+        "        global.window_manager,\n"
+        "        ['switch-workspace', 'minimize', 'unminimize', 'destroy', 'size-changed'],\n"
+        "        () => this._queueUpdate(),\n"
+        "      ],\n",
+    )
+
+
+def draggable_show_apps(target):
+    """Başlat düğmesini Dock simgeleri arasına taşır ve sürüklenip sıralanabilir yapar."""
+    app_icons = target / "appIcons.js"
+    panel = target / "panel.js"
+    taskbar = target / "taskbar.js"
+
+    replace(
+        app_icons,
+        "    this.realShowAppsIcon._dtpPanel = dtpPanel\n"
+        "    Taskbar.extendDashItemContainer(this.realShowAppsIcon)\n\n"
+        "    let customIconPath = SETTINGS.get_string('show-apps-icon-file')\n",
+        "    this.realShowAppsIcon._dtpPanel = dtpPanel\n"
+        "    Taskbar.extendDashItemContainer(this.realShowAppsIcon)\n"
+        "    this.realShowAppsIcon._isShowAppsIcon = true\n"
+        "    this.realShowAppsIcon._dashItemContainer = this.realShowAppsIcon\n"
+        "    this.realShowAppsIcon.handleDragOver = () =>\n"
+        "      DND.DragMotionResult.CONTINUE\n"
+        "    this.realShowAppsIcon.acceptDrop = () => false\n\n"
+        "    let customIconPath = SETTINGS.get_string('show-apps-icon-file')\n\n"
+        "    this.realShowAppsIcon.getDragActor = () => {\n"
+        "      let size = dtpPanel.taskbar?.iconSize || 32\n"
+        "      let actor = new St.Icon({\n"
+        "        icon_name: 'view-app-grid-symbolic',\n"
+        "        icon_size: size,\n"
+        "        style_class: 'show-apps-icon',\n"
+        "      })\n"
+        "      if (customIconPath) {\n"
+        "        actor.gicon = new Gio.FileIcon({\n"
+        "          file: Gio.File.new_for_path(customIconPath),\n"
+        "        })\n"
+        "      }\n"
+        "      return actor\n"
+        "    }\n"
+        "    this.realShowAppsIcon.getDragActorSource = () =>\n"
+        "      this.realShowAppsIcon.icon\n\n"
+        "    this._dragging = false\n"
+        "    this._draggable = DND.makeDraggable(this.actor, {\n"
+        "      timeoutThreshold: 200,\n"
+        "    })\n"
+        "    let origStartDrag = this._draggable.startDrag.bind(this._draggable)\n"
+        "    this._draggable.startDrag = (...args) => {\n"
+        "      if (SETTINGS.get_boolean('taskbar-locked')) {\n"
+        "        this._draggable.fakeRelease()\n"
+        "        return\n"
+        "      }\n"
+        "      origStartDrag(...args)\n"
+        "    }\n"
+        "    this._draggable.connect('drag-begin', () => {\n"
+        "      this._removeMenuTimeout()\n"
+        "      this.realShowAppsIcon.hideLabel?.()\n"
+        "      this._dragging = true\n"
+        "      this.realShowAppsIcon.opacity = 0\n"
+        "      this.realShowAppsIcon.isDragged = 1\n"
+        "      dtpPanel.taskbar?._dropIconAnimations()\n"
+        "      Main.overview.beginItemDrag(this.realShowAppsIcon)\n"
+        "    })\n"
+        "    this._draggable.connect('drag-cancelled', () => {\n"
+        "      this._dragging = false\n"
+        "      Main.overview.cancelledItemDrag(this.realShowAppsIcon)\n"
+        "    })\n"
+        "    this._draggable.connect('drag-end', () => {\n"
+        "      this._dragging = false\n"
+        "      this.realShowAppsIcon.opacity = 255\n"
+        "      delete this.realShowAppsIcon.isDragged\n"
+        "      Main.overview.endItemDrag(this.realShowAppsIcon)\n"
+        "    })\n",
+    )
+    replace(
+        app_icons,
+        "    SETTINGS.disconnect(this._changedAppIconPaddingId)\n\n"
+        "    this.realShowAppsIcon.destroy()\n",
+        "    SETTINGS.disconnect(this._changedAppIconPaddingId)\n\n"
+        "    if (this._dragging) {\n"
+        "      this._dragging = false\n"
+        "      Main.overview.endItemDrag(this.realShowAppsIcon)\n"
+        "    }\n\n"
+        "    this.realShowAppsIcon.destroy()\n",
+    )
+
+    replace(
+        panel,
+        "      this.showAppsIconWrapper = new AppIcons.ShowAppsIconWrapper(this)\n"
+        "      this.panel.add_child(this.showAppsIconWrapper.realShowAppsIcon)\n",
+        "      this.showAppsIconWrapper = new AppIcons.ShowAppsIconWrapper(this)\n",
+    )
+    replace(
+        panel,
+        "        if (allocationMap.actor) {\n"
+        "          allocationMap.actor.visible = pos.visible\n\n"
+        "          if (!pos.visible) return\n",
+        "        if (allocationMap.actor) {\n"
+        "          allocationMap.actor.visible = pos.visible\n\n"
+        "          if (!pos.visible || pos.element == Pos.SHOW_APPS_BTN) return\n",
+    )
+    replace(
+        panel,
+        "    handleDragOver(source) {\n"
+        "      if (\n"
+        "        source == Main.xdndHandler &&\n"
+        "        Main.overview.shouldToggleByCornerOrButton()\n"
+        "      ) {\n"
+        "        this.panelManager.showFocusedAppInOverview(null, true)\n"
+        "        Main.overview.show()\n"
+        "      }\n\n"
+        "      return DND.DragMotionResult.CONTINUE\n"
+        "    }\n",
+        "    handleDragOver(source, actor, x, y) {\n"
+        "      if (source?._isShowAppsIcon && this.taskbar) {\n"
+        "        let [stageX, stageY] = global.get_pointer()\n"
+        "        let [ok, tx, ty] =\n"
+        "          this.taskbar._container.transform_stage_point(stageX, stageY)\n"
+        "        if (ok) return this.taskbar.handleDragOver(source, actor, tx, ty)\n"
+        "      }\n\n"
+        "      if (\n"
+        "        source == Main.xdndHandler &&\n"
+        "        Main.overview.shouldToggleByCornerOrButton()\n"
+        "      ) {\n"
+        "        this.panelManager.showFocusedAppInOverview(null, true)\n"
+        "        Main.overview.show()\n"
+        "      }\n\n"
+        "      return DND.DragMotionResult.CONTINUE\n"
+        "    }\n\n"
+        "    acceptDrop(source) {\n"
+        "      if (source?._isShowAppsIcon && this.taskbar)\n"
+        "        return this.taskbar.acceptDrop(source)\n\n"
+        "      return false\n"
+        "    }\n",
+    )
+
+    replace(
+        taskbar,
+        "    this._hookUpLabel(this._showAppsIcon, this._showAppsIconWrapper)\n",
+        "    this._hookUpLabel(this._showAppsIcon, this._showAppsIconWrapper)\n"
+        "    this._showAppsIcon.x_expand = false\n"
+        "    this._showAppsIcon.y_expand = false\n"
+        "    this._showAppsIcon.x_align = Clutter.ActorAlign.CENTER\n"
+        "    this._showAppsIcon.y_align = Clutter.ActorAlign.CENTER\n"
+        "    this._box.add_child(this._showAppsIcon)\n",
+    )
+    replace(
+        taskbar,
+        "      [\n"
+        "        SETTINGS,\n"
+        "        'changed::group-apps',\n",
+        "      [\n"
+        "        SETTINGS,\n"
+        "        'changed::atolye-show-apps-index',\n"
+        "        () => this._placeShowAppsIcon(),\n"
+        "      ],\n"
+        "      [\n"
+        "        SETTINGS,\n"
+        "        'changed::group-apps',\n",
+    )
+    replace(
+        taskbar,
+        "    this._signalsHandler = 0\n\n"
+        "    this._container.destroy()\n",
+        "    this._signalsHandler = 0\n\n"
+        "    if (this._showAppsIcon.get_parent() === this._box)\n"
+        "      this._box.remove_child(this._showAppsIcon)\n\n"
+        "    this._container.destroy()\n",
+    )
+    replace(
+        taskbar,
+        "    if (this._box.get_n_children() == 0) {\n",
+        "    if (this._getTaskbarIcons().length == 0 && !this._showAppsIcon.visible) {\n",
+    )
+    replace(
+        taskbar,
+        "    if (this._dragInfo) {\n"
+        "      this._box.set_child_at_index(\n"
+        "        this._dragInfo[1]._dashItemContainer,\n"
+        "        this._dragInfo[0],\n"
+        "      )\n"
+        "    }\n",
+        "    if (this._dragInfo) {\n"
+        "      if (this._dragInfo[1]._isShowAppsIcon) {\n"
+        "        this._placeShowAppsIcon()\n"
+        "      } else {\n"
+        "        if (this._showAppsIcon.get_parent() === this._box)\n"
+        "          this._box.set_child_above_sibling(this._showAppsIcon, null)\n"
+        "        this._box.set_child_at_index(\n"
+        "          this._dragInfo[1]._dashItemContainer,\n"
+        "          this._dragInfo[0],\n"
+        "        )\n"
+        "        this._placeShowAppsIcon()\n"
+        "      }\n"
+        "    }\n",
+    )
+    replace(
+        taskbar,
+        "    let showAppsHovered = this._showAppsIcon.contains(dragEvent.targetActor)\n\n"
+        "    if (showAppsHovered) this._showAppsIcon.setDragApp(app)\n"
+        "    else this._showAppsIcon.setDragApp(null)\n",
+        "    this._showAppsIcon.setDragApp(null)\n",
+    )
+    replace(
+        taskbar,
+        "  _getTaskbarIcons(includeAnimated) {\n"
+        "    return this._box.get_children().filter(function (actor) {\n"
+        "      return (\n"
+        "        actor.child &&\n"
+        "        actor.child._delegate &&\n"
+        "        actor.child._delegate.icon &&\n"
+        "        (includeAnimated || !actor.animatingOut)\n"
+        "      )\n"
+        "    })\n"
+        "  }\n",
+        "  _getTaskbarIcons(includeAnimated) {\n"
+        "    return this._box.get_children().filter(function (actor) {\n"
+        "      return (\n"
+        "        !actor._isShowAppsIcon &&\n"
+        "        actor.child &&\n"
+        "        actor.child._delegate &&\n"
+        "        actor.child._delegate.icon &&\n"
+        "        (includeAnimated || !actor.animatingOut)\n"
+        "      )\n"
+        "    })\n"
+        "  }\n\n"
+        "  _getDockItems() {\n"
+        "    return this._box.get_children().filter((actor) => {\n"
+        "      return (\n"
+        "        actor.visible &&\n"
+        "        !actor.animatingOut &&\n"
+        "        (actor._isShowAppsIcon ||\n"
+        "          (actor.child && actor.child._delegate && actor.child._delegate.icon))\n"
+        "      )\n"
+        "    })\n"
+        "  }\n\n"
+        "  _placeShowAppsIcon() {\n"
+        "    if (this._showAppsIcon.get_parent() !== this._box) return\n\n"
+        "    let appCount = this._getTaskbarIcons().length\n"
+        "    let saved = SETTINGS.get_int('atolye-show-apps-index')\n"
+        "    let index = saved < 0 ? appCount : Math.min(saved, appCount)\n\n"
+        "    this._box.set_child_at_index(this._showAppsIcon, index)\n"
+        "  }\n",
+    )
+    replace(
+        taskbar,
+        "    //if needed, reorder the existing appIcons and create the missing ones\n"
+        "    let currentPosition = 0\n",
+        "    //if needed, reorder the existing appIcons and create the missing ones\n"
+        "    let draggedShowAppsPos = this._showAppsIcon.isDragged\n"
+        "      ? this._box.get_children().indexOf(this._showAppsIcon)\n"
+        "      : -1\n"
+        "    if (this._showAppsIcon.get_parent() === this._box)\n"
+        "      this._box.set_child_above_sibling(this._showAppsIcon, null)\n"
+        "    let currentPosition = 0\n",
+    )
+    replace(
+        taskbar,
+        "        ++currentPosition\n"
+        "      }\n"
+        "    }\n\n"
+        "    this._adjustIconSize()\n",
+        "        ++currentPosition\n"
+        "      }\n"
+        "    }\n\n"
+        "    if (draggedShowAppsPos >= 0) {\n"
+        "      this._box.set_child_at_index(\n"
+        "        this._showAppsIcon,\n"
+        "        Math.min(draggedShowAppsPos, this._getTaskbarIcons().length),\n"
+        "      )\n"
+        "    } else {\n"
+        "      this._placeShowAppsIcon()\n"
+        "    }\n\n"
+        "    this._adjustIconSize()\n",
+    )
+    replace(
+        taskbar,
+        "  handleDragOver(source, actor, x, y) {\n"
+        "    if (source == Main.xdndHandler) return DND.DragMotionResult.CONTINUE\n",
+        "  handleDragOver(source, actor, x, y) {\n"
+        "    if (source == Main.xdndHandler) return DND.DragMotionResult.CONTINUE\n\n"
+        "    if (source._isShowAppsIcon) {\n"
+        "      if (\n"
+        "        !this._box.contains(source) ||\n"
+        "        !SETTINGS.is_writable('atolye-show-apps-index')\n"
+        "      )\n"
+        "        return DND.DragMotionResult.NO_DROP\n\n"
+        "      let isVertical = this.dtpPanel.geom.vertical\n"
+        "      let sizeProp = isVertical ? 'height' : 'width'\n"
+        "      let posProp = isVertical ? 'y' : 'x'\n"
+        "      let pos = isVertical ? y : x\n"
+        "      let items = this._getDockItems()\n"
+        "      let sourceIndex = items.indexOf(source)\n\n"
+        "      if (sourceIndex < 0) return DND.DragMotionResult.NO_DROP\n\n"
+        "      if (!this._dragInfo) {\n"
+        "        this._dragInfo = [sourceIndex, source]\n"
+        "      }\n\n"
+        "      let hoveredIndex = Utils.findIndex(\n"
+        "        items,\n"
+        "        (item) =>\n"
+        "          pos >= item[posProp] && pos <= item[posProp] + item[sizeProp],\n"
+        "      )\n"
+        "      if (hoveredIndex < 0 && items.length > 0) {\n"
+        "        hoveredIndex = pos < items[0][posProp] ? 0 : items.length - 1\n"
+        "      }\n\n"
+        "      if (hoveredIndex >= 0) {\n"
+        "        let isLeft =\n"
+        "          pos < items[hoveredIndex][posProp] + items[hoveredIndex][sizeProp] * 0.5\n\n"
+        "        if (\n"
+        "          !(\n"
+        "            hoveredIndex === sourceIndex ||\n"
+        "            (isLeft && hoveredIndex - 1 == sourceIndex) ||\n"
+        "            (!isLeft && hoveredIndex + 1 == sourceIndex)\n"
+        "          )\n"
+        "        ) {\n"
+        "          let targetBoxIndex = this._box\n"
+        "            .get_children()\n"
+        "            .indexOf(items[hoveredIndex])\n"
+        "          this._box.set_child_at_index(source, targetBoxIndex)\n\n"
+        "          if (targetBoxIndex > 1)\n"
+        "            Utils.ensureActorVisibleInScrollView(\n"
+        "              this._scrollView,\n"
+        "              this._box.get_children()[targetBoxIndex - 1],\n"
+        "              this._scrollView._dtpFadeSize,\n"
+        "            )\n"
+        "          if (targetBoxIndex < this._box.get_children().length - 1)\n"
+        "            Utils.ensureActorVisibleInScrollView(\n"
+        "              this._scrollView,\n"
+        "              this._box.get_children()[targetBoxIndex + 1],\n"
+        "              this._scrollView._dtpFadeSize,\n"
+        "            )\n"
+        "        }\n"
+        "      }\n\n"
+        "      return DND.DragMotionResult.MOVE_DROP\n"
+        "    }\n",
+    )
+    replace(
+        taskbar,
+        "      this._box.insert_child_above(source._dashItemContainer, null)\n",
+        "      this._box.insert_child_above(source._dashItemContainer, null)\n"
+        "      this._placeShowAppsIcon()\n",
+    )
+    replace(
+        taskbar,
+        "        this._box.set_child_at_index(source._dashItemContainer, hoveredIndex)\n\n"
+        "        // Ensure the next and previous icon are visible when moving the icon\n"
+        "        // (I assume there's room for both of them)\n"
+        "        if (hoveredIndex > 1)\n"
+        "          Utils.ensureActorVisibleInScrollView(\n"
+        "            this._scrollView,\n"
+        "            this._box.get_children()[hoveredIndex - 1],\n"
+        "            this._scrollView._dtpFadeSize,\n"
+        "          )\n"
+        "        if (hoveredIndex < this._box.get_children().length - 1)\n"
+        "          Utils.ensureActorVisibleInScrollView(\n"
+        "            this._scrollView,\n"
+        "            this._box.get_children()[hoveredIndex + 1],\n"
+        "            this._scrollView._dtpFadeSize,\n"
+        "          )\n",
+        "        let targetBoxIndex = this._box\n"
+        "          .get_children()\n"
+        "          .indexOf(currentAppIcons[hoveredIndex]._dashItemContainer)\n"
+        "        this._box.set_child_at_index(source._dashItemContainer, targetBoxIndex)\n"
+        "        this._placeShowAppsIcon()\n\n"
+        "        // Ensure the next and previous icon are visible when moving the icon\n"
+        "        // (I assume there's room for both of them)\n"
+        "        if (targetBoxIndex > 1)\n"
+        "          Utils.ensureActorVisibleInScrollView(\n"
+        "            this._scrollView,\n"
+        "            this._box.get_children()[targetBoxIndex - 1],\n"
+        "            this._scrollView._dtpFadeSize,\n"
+        "          )\n"
+        "        if (targetBoxIndex < this._box.get_children().length - 1)\n"
+        "          Utils.ensureActorVisibleInScrollView(\n"
+        "            this._scrollView,\n"
+        "            this._box.get_children()[targetBoxIndex + 1],\n"
+        "            this._scrollView._dtpFadeSize,\n"
+        "          )\n",
+    )
+    replace(
+        taskbar,
+        "  // Draggable target interface\n"
+        "  acceptDrop(source) {\n",
+        "  // Draggable target interface\n"
+        "  acceptDrop(source) {\n"
+        "    if (source._isShowAppsIcon) {\n"
+        "      if (!this._dragInfo || !this._box.contains(source)) return false\n\n"
+        "      let items = this._getDockItems()\n"
+        "      let newIndex = items.indexOf(source)\n"
+        "      if (newIndex < 0) return false\n\n"
+        "      let appCount = this._getTaskbarIcons().length\n"
+        "      let stored = newIndex >= appCount ? -1 : newIndex\n"
+        "      if (SETTINGS.is_writable('atolye-show-apps-index'))\n"
+        "        SETTINGS.set_int('atolye-show-apps-index', stored)\n\n"
+        "      return true\n"
+        "    }\n\n",
+    )
 
 
 def merge_top_bar(target):
@@ -196,6 +881,32 @@ def merge_top_bar(target):
             "      let panelPositions = this.getElementPositions()\n")
     replace(target / "panelPositions.js", "export const LEFT_BOX = 'leftBox'\n",
             "export const LEFT_BOX = 'leftBox'\nexport const ROW_BOX = 'atolyeRowBox'\n")
+    replace(target / "panelPositions.js",
+            "export const defaults = [\n"
+            "  { element: SHOW_APPS_BTN, visible: true, position: STACKED_TL },\n"
+            "  { element: ACTIVITIES_BTN, visible: false, position: STACKED_TL },\n"
+            "  { element: LEFT_BOX, visible: true, position: STACKED_TL },\n"
+            "  { element: TASKBAR, visible: true, position: STACKED_TL },\n"
+            "  { element: CENTER_BOX, visible: true, position: STACKED_BR },\n"
+            "  { element: RIGHT_BOX, visible: true, position: STACKED_BR },\n"
+            "  { element: DATE_MENU, visible: true, position: STACKED_BR },\n"
+            "  { element: SYSTEM_MENU, visible: true, position: STACKED_BR },\n"
+            "  { element: DESKTOP_BTN, visible: true, position: STACKED_BR },\n"
+            "]\n",
+            "export const defaults = [\n"
+            "  { element: SHOW_APPS_BTN, visible: true, position: STACKED_TL },\n"
+            "  { element: ACTIVITIES_BTN, visible: false, position: STACKED_TL },\n"
+            "  { element: LEFT_BOX, visible: false, position: STACKED_TL },\n"
+            "  { element: TASKBAR, visible: true, position: STACKED_TL },\n"
+            "  { element: CENTER_BOX, visible: false, position: STACKED_BR },\n"
+            "  { element: RIGHT_BOX, visible: true, position: STACKED_BR },\n"
+            "  { element: DATE_MENU, visible: false, position: STACKED_BR },\n"
+            "  { element: SYSTEM_MENU, visible: false, position: STACKED_BR },\n"
+            "  { element: DESKTOP_BTN, visible: false, position: STACKED_BR },\n"
+            "]\n")
+    replace(settings,
+            "  return getMonitorSetting(settings, 'panel-lengths', monitorIndex, 100)\n",
+            "  return getMonitorSetting(settings, 'panel-lengths', monitorIndex, -1)\n")
     replace(panel, "      setMap(Pos.LEFT_BOX, this._leftBox)\n",
             "      setMap(Pos.LEFT_BOX, this._leftBox)\n"
             "      setMap(Pos.ROW_BOX, this.rowBox)\n")

@@ -5,6 +5,8 @@ import Clutter from 'gi://Clutter';
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 import GObject from 'gi://GObject';
+import Graphene from 'gi://Graphene';
+import Meta from 'gi://Meta';
 import Pango from 'gi://Pango';
 import Shell from 'gi://Shell';
 import St from 'gi://St';
@@ -39,6 +41,10 @@ const TOP_BAR_ROLE = 'atolye-mac-logo';
 const SEARCH_ROLE = 'atolye-mac-search';
 // Menünün oku arama kutusunun ortasını değil, başını gösterir (piksel).
 const SEARCH_ARROW = 24;
+const DRAG_SCROLL_EDGE = 28;
+const DRAG_SCROLL_STEP = 10;
+const DRAG_SCROLL_INTERVAL = 20;
+const DRAG_ANIM_MS = 160;
 const POINTER_EVENTS = [
     'BUTTON_PRESS', 'BUTTON_RELEASE', 'MOTION', 'ENTER', 'SCROLL',
     'TOUCH_BEGIN', 'TOUCH_UPDATE', 'TOUCH_END',
@@ -46,6 +52,26 @@ const POINTER_EVENTS = [
 
 const vertical = params =>
     new St.BoxLayout({orientation: Clutter.Orientation.VERTICAL, x_expand: true, ...params});
+
+// Kurulu olmayan uygulamaların sırasını bozmadan, görünen listedeki taşınmayı kaydeder.
+function reorderIds(ids, visibleIds, from, to) {
+    if (from === to || from < 0 || to < 0 || from >= visibleIds.length || to >= visibleIds.length)
+        return ids;
+    const moved = visibleIds[from];
+    const nextVisible = [...visibleIds];
+    nextVisible.splice(from, 1);
+    nextVisible.splice(to, 0, moved);
+    const rest = ids.filter(id => id !== moved);
+    let at;
+    if (to < nextVisible.length - 1) {
+        at = rest.indexOf(nextVisible[to + 1]);
+    } else {
+        const prev = rest.indexOf(nextVisible[to - 1]);
+        at = prev < 0 ? rest.length : prev + 1;
+    }
+    rest.splice(at < 0 ? rest.length : at, 0, moved);
+    return rest;
+}
 
 // Uygulamaların ortak "son kullanılanlar" dosyasındaki belgeler, en yenisi başta.
 class RecentDocuments {
@@ -125,6 +151,10 @@ class StartMenu {
         this._appSystem = Shell.AppSystem.get_default();
         this._results = [];
         this._shownDocuments = [];
+        this._pinnedTiles = [];
+        this._pinnedRowsActors = [];
+        this._drag = null;
+        this._settling = null;
         this._page = 'pinned';
 
         const wrapper = panel.showAppsIconWrapper;
@@ -187,9 +217,8 @@ class StartMenu {
         this.menu.open(BoxPointer.PopupAnimation.FULL);
         // Yatay dock içeriği kadar uzunsa menü düğmeye değil, dock'un ortasına hizalanır.
         if (anchor) {
-            this.menu.setSourceAlignment(anchor === search
-                ? Math.min(0.5, SEARCH_ARROW * scale / anchor.width) : 0.5);
-            this.menu._boxPointer.setPosition(anchor, 0);
+            this.menu.setSourceAlignment(anchor === search ? 0.5 : 0.5);
+            this.menu._boxPointer.setPosition(anchor, anchor === search ? 0.5 : 0);
             anchor.add_style_pseudo_class('active');
         } else if (this._panel.geom.dynamic && !this._panel.geom.vertical) {
             this.menu.setSourceAlignment(0.5);
@@ -219,14 +248,9 @@ class StartMenu {
         return button?.searchEntry ? button : null;
     }
 
-    // Menü başlat düğmesinden açılır. Düğme yoksa ya da aramaya basıldı ve düğme onun
-    // yanında değilse aramadan.
+    // Sağ üst Spotlight simgesine basılınca onun altından açılır; diğer durumlarda Dock'un üstünden.
     _topBarButton(fromSearch) {
-        const start = this._panelButton(TOP_BAR_ROLE);
-        const search = this._panelSearch();
-        const near = start && search && [start, search].map(button => button.container)
-            .some((actor, index, both) => actor.get_next_sibling() === both[1 - index]);
-        return fromSearch && !near ? search : start ?? search;
+        return fromSearch ? this._panelButton(SEARCH_ROLE) : null;
     }
 
     // Arama paneldeyken menüyle birlikte o da olay almalı; bu yüzden bütün sahne tutulur ve
@@ -246,7 +270,8 @@ class StartMenu {
         this._grab = null;
         this._field.set_text('');
         // Aramaya basılarak açıldıysa odak kutuya geri döner; menü kapalıyken orada kalmasın.
-        if (this._field.contains(global.stage.get_key_focus()))
+        const focus = global.stage.get_key_focus();
+        if (focus && this._field.contains(focus))
             global.stage.set_key_focus(null);
     }
 
@@ -256,22 +281,43 @@ class StartMenu {
             const symbol = event.get_key_symbol();
             const focus = global.stage.get_key_focus();
             if (symbol === Clutter.KEY_Escape) {
+                if (this._drag?.active) {
+                    this._cancelDrag();
+                    return Clutter.EVENT_STOP;
+                }
                 this.menu.close(BoxPointer.PopupAnimation.FULL);
                 return Clutter.EVENT_STOP;
             }
+            if (this._drag?.active)
+                return Clutter.EVENT_STOP;
             // Listeye geçiş. Kutu menünün içindeyse Tab yanındaki düğmelere gider.
             const enter = [Clutter.KEY_Down, Clutter.KEY_Up];
             if (this._field !== this._entry)
                 enter.push(Clutter.KEY_Tab);
-            if (enter.includes(symbol) && (this._field.contains(focus) || focus === this.menu.actor)) {
+            if (enter.includes(symbol) &&
+                ((focus && this._field.contains(focus)) || focus === this.menu.actor)) {
                 this._content.navigate_focus(null, St.DirectionType.TAB_FORWARD, false);
                 return Clutter.EVENT_STOP;
             }
             return Clutter.EVENT_PROPAGATE;
         }
+        if (this._drag) {
+            if (type === Clutter.EventType.MOTION)
+                return this._onDragMotion(event);
+            if (type === Clutter.EventType.BUTTON_RELEASE) {
+                if (this._drag.active) {
+                    this._finishDrag();
+                    return Clutter.EVENT_STOP;
+                }
+                this._drag = null;
+                return Clutter.EVENT_PROPAGATE;
+            }
+            if (this._drag.active && type !== Clutter.EventType.SCROLL)
+                return Clutter.EVENT_STOP;
+        }
         const target = global.stage.get_event_actor(event);
-        if (!POINTER_EVENTS.includes(type) || this.menu.actor.contains(target) ||
-            this._field.contains(target))
+        if (!POINTER_EVENTS.includes(type) ||
+            (target && (this.menu.actor.contains(target) || this._field.contains(target))))
             return Clutter.EVENT_PROPAGATE;
         if (type === Clutter.EventType.BUTTON_PRESS || type === Clutter.EventType.TOUCH_BEGIN)
             this.menu.close(BoxPointer.PopupAnimation.FULL);
@@ -286,6 +332,7 @@ class StartMenu {
             this._panel.intellihide?.revealAndHold(HOLD_START_MENU);
             this._panel.showAppsIconWrapper.realShowAppsIcon.hideLabel?.();
         } else {
+            this._abortDrag();
             this._releaseInput();
             this._anchor?.remove_style_pseudo_class('active');
             this._anchor = null;
@@ -339,8 +386,9 @@ class StartMenu {
             const char = event.get_key_unicode();
             const modifiers = event.get_state() &
                 (Clutter.ModifierType.CONTROL_MASK | Clutter.ModifierType.MOD1_MASK);
+            const focus = global.stage.get_key_focus();
             if (modifiers || !char || !/[\p{L}\p{N}]/u.test(char) ||
-                this._field.contains(global.stage.get_key_focus()))
+                (focus && this._field.contains(focus)))
                 return Clutter.EVENT_PROPAGATE;
             if (this._field === this._entry) {
                 this._entry.show();
@@ -403,9 +451,12 @@ class StartMenu {
     }
 
     _clear() {
+        this._abortDrag();
         this._subMenu?.close();
         this._content.destroy_all_children();
         this._results = [];
+        this._pinnedTiles = [];
+        this._pinnedRowsActors = [];
         this._scroll.vadjustment.value = 0;
     }
 
@@ -559,24 +610,324 @@ class StartMenu {
         this._content.add_child(new St.Label({text, style_class: 'baslat-empty', x_expand: true}));
     }
 
+    _tileBox(app) {
+        const box = vertical({style_class: 'baslat-tile-box'});
+        const icon = app.create_icon_texture(52);
+        icon.x_align = Clutter.ActorAlign.CENTER;
+        box.add_child(icon);
+        const label = new St.Label({
+            text: app.get_name(),
+            style_class: 'baslat-tile-label',
+            x_align: Clutter.ActorAlign.CENTER,
+        });
+        label.clutter_text.ellipsize = Pango.EllipsizeMode.END;
+        box.add_child(label);
+        return box;
+    }
+
     _addGrid(apps) {
+        this._pinnedTiles = [];
+        this._pinnedRowsActors = [];
         for (let i = 0; i < apps.length; i += COLUMNS) {
             const row = new St.BoxLayout({style_class: 'baslat-row'});
             for (const app of apps.slice(i, i + COLUMNS)) {
-                const box = vertical({style_class: 'baslat-tile-box'});
-                const icon = app.create_icon_texture(52);
-                icon.x_align = Clutter.ActorAlign.CENTER;
-                box.add_child(icon);
-                const label = new St.Label({
-                    text: app.get_name(),
-                    style_class: 'baslat-tile-label',
-                    x_align: Clutter.ActorAlign.CENTER,
+                const button = this._appButton(app, 'baslat-tile', this._tileBox(app));
+                button.connect('button-press-event', (_actor, event) => {
+                    if (event.get_button() === 1)
+                        this._prepareDrag(button, app, event);
+                    return Clutter.EVENT_PROPAGATE;
                 });
-                label.clutter_text.ellipsize = Pango.EllipsizeMode.END;
-                box.add_child(label);
-                row.add_child(this._appButton(app, 'baslat-tile', box));
+                row.add_child(button);
+                this._pinnedTiles.push({app, button});
             }
+            this._pinnedRowsActors.push(row);
             this._content.add_child(row);
+        }
+    }
+
+    _prepareDrag(tile, app, event) {
+        if (this._drag || this._page !== 'pinned' || this._searching ||
+            this._subMenu?.isOpen || this._pinnedTiles.length < 2 ||
+            !this._settings.is_writable('pinned-apps'))
+            return;
+        this._finishSettling();
+        const index = this._pinnedTiles.findIndex(item => item.button === tile);
+        if (index < 0)
+            return;
+        const [startX, startY] = event.get_coords();
+        this._drag = {
+            tile,
+            app,
+            startX,
+            startY,
+            lastX: startX,
+            lastY: startY,
+            originalIndex: index,
+            currentIndex: index,
+            active: false,
+            ghost: null,
+            scrollId: 0,
+            scrollDelta: 0,
+        };
+    }
+
+    _beginDrag(event) {
+        const drag = this._drag;
+        const {tile, app} = drag;
+        const [tileX, tileY] = tile.get_transformed_position();
+        const [tileW, tileH] = tile.get_transformed_size();
+        const firstBox = this._pinnedTiles[0].button.get_allocation_box();
+        const secondBox = this._pinnedTiles[1].button.get_allocation_box();
+        const rows = this._pinnedRowsActors;
+        const firstRowBox = rows[0].get_allocation_box();
+
+        drag.active = true;
+        drag.originalOrder = [...this._pinnedTiles];
+        drag.offsetX = tileX - drag.startX;
+        drag.offsetY = tileY - drag.startY;
+        drag.stepX = secondBox.x1 - firstBox.x1;
+        drag.firstCenterX = (firstBox.x1 + firstBox.x2) / 2;
+        drag.stepY = rows.length > 1 ? rows[1].get_allocation_box().y1 - firstRowBox.y1 : 0;
+        drag.firstCenterY = (firstRowBox.y1 + firstRowBox.y2) / 2;
+        drag.originX = tileX - (drag.originalIndex % COLUMNS) * drag.stepX;
+        drag.originY = tileY - Math.floor(drag.originalIndex / COLUMNS) * drag.stepY +
+            this._scroll.vadjustment.value;
+
+        tile.fake_release();
+        tile.hover = false;
+        tile.add_style_class_name('baslat-tile-placeholder');
+        tile.child.opacity = 0;
+
+        const ghost = new St.Bin({
+            style_class: 'baslat-tile baslat-drag-ghost',
+            child: this._tileBox(app),
+            reactive: false,
+            width: tileW,
+            height: tileH,
+            pivot_point: new Graphene.Point({x: 0.5, y: 0.5}),
+        });
+        ghost.set_position(tileX, tileY);
+        Main.uiGroup.add_child(ghost);
+        Main.uiGroup.set_child_above_sibling(ghost, null);
+        ghost.ease({
+            scale_x: 1.06,
+            scale_y: 1.06,
+            duration: 120,
+            mode: Clutter.AnimationMode.EASE_OUT_QUAD,
+        });
+        drag.ghost = ghost;
+        global.display.set_cursor(Meta.Cursor.MOVE);
+        this._onDragMotion(event);
+    }
+
+    _onDragMotion(event) {
+        const drag = this._drag;
+        const [stageX, stageY] = event.get_coords();
+        drag.lastX = stageX;
+        drag.lastY = stageY;
+        if (!drag.active) {
+            const scale = St.ThemeContext.get_for_stage(global.stage).scale_factor;
+            const threshold = St.Settings.get().drag_threshold * scale;
+            if (Math.hypot(stageX - drag.startX, stageY - drag.startY) < threshold)
+                return Clutter.EVENT_PROPAGATE;
+            this._beginDrag(event);
+            return Clutter.EVENT_STOP;
+        }
+        drag.ghost.set_position(stageX + drag.offsetX, stageY + drag.offsetY);
+        this._updateDragScroll(stageY);
+        this._updateDragTarget(stageX, stageY);
+        return Clutter.EVENT_STOP;
+    }
+
+    _updateDragScroll(stageY) {
+        const drag = this._drag;
+        const adj = this._scroll.vadjustment;
+        const max = Math.max(0, adj.upper - adj.page_size);
+        if (max <= 0) {
+            this._stopDragScroll();
+            return;
+        }
+        const [, sy] = this._scroll.get_transformed_position();
+        const [, sh] = this._scroll.get_transformed_size();
+        const edge = DRAG_SCROLL_EDGE * St.ThemeContext.get_for_stage(global.stage).scale_factor;
+        let delta = 0;
+        if (stageY < sy + edge && adj.value > 0)
+            delta = -DRAG_SCROLL_STEP;
+        else if (stageY > sy + sh - edge && adj.value < max)
+            delta = DRAG_SCROLL_STEP;
+        drag.scrollDelta = delta;
+        if (!delta) {
+            this._stopDragScroll();
+            return;
+        }
+        drag.scrollId ||= GLib.timeout_add(GLib.PRIORITY_DEFAULT, DRAG_SCROLL_INTERVAL, () => {
+            if (!this._drag?.active || !this._drag.scrollDelta) {
+                if (this._drag)
+                    this._drag.scrollId = 0;
+                return GLib.SOURCE_REMOVE;
+            }
+            const next = Math.max(0, Math.min(adj.upper - adj.page_size,
+                adj.value + this._drag.scrollDelta));
+            if (next === adj.value) {
+                this._drag.scrollId = 0;
+                return GLib.SOURCE_REMOVE;
+            }
+            adj.value = next;
+            this._updateDragTarget(this._drag.lastX, this._drag.lastY);
+            return GLib.SOURCE_CONTINUE;
+        });
+    }
+
+    _stopDragScroll() {
+        if (this._drag?.scrollId) {
+            GLib.source_remove(this._drag.scrollId);
+            this._drag.scrollId = 0;
+        }
+    }
+
+    _updateDragTarget(stageX, stageY) {
+        const drag = this._drag;
+        if (!drag?.active || !drag.stepX)
+            return;
+        const [sx, sy] = this._scroll.get_transformed_position();
+        const [sw, sh] = this._scroll.get_transformed_size();
+        const pad = 32 * St.ThemeContext.get_for_stage(global.stage).scale_factor;
+        if (stageX < sx - pad || stageX > sx + sw + pad ||
+            stageY < sy - pad || stageY > sy + sh + pad)
+            return;
+        const [ok, rx, ry] = this._scroll.transform_stage_point(stageX, stageY);
+        if (!ok)
+            return;
+        const ly = ry + this._scroll.vadjustment.value;
+        const rows = this._pinnedRowsActors;
+        const row = drag.stepY > 0
+            ? Math.max(0, Math.min(rows.length - 1, Math.round((ly - drag.firstCenterY) / drag.stepY)))
+            : 0;
+        const col = Math.max(0, Math.min(COLUMNS - 1,
+            Math.round((rx - drag.firstCenterX) / drag.stepX)));
+        const target = Math.min(row * COLUMNS + col, this._pinnedTiles.length - 1);
+        if (target === drag.currentIndex)
+            return;
+        const [moved] = this._pinnedTiles.splice(drag.currentIndex, 1);
+        this._pinnedTiles.splice(target, 0, moved);
+        drag.currentIndex = target;
+        this._reflowGrid(true);
+    }
+
+    _reflowGrid(animate = false) {
+        const oldIndex = new Map();
+        if (animate && this._drag) {
+            for (let i = 0; i < this._pinnedRowsActors.length; i++) {
+                const children = this._pinnedRowsActors[i].get_children();
+                for (let j = 0; j < children.length; j++)
+                    oldIndex.set(children[j], i * COLUMNS + j);
+            }
+        }
+        this._pinnedTiles.forEach(({button}, index) => {
+            const targetRow = this._pinnedRowsActors[Math.floor(index / COLUMNS)];
+            const col = index % COLUMNS;
+            if (button.get_parent() !== targetRow) {
+                button.get_parent()?.remove_child(button);
+                targetRow.insert_child_at_index(button, col);
+            } else {
+                targetRow.set_child_at_index(button, col);
+            }
+            if (!animate || !this._drag || button === this._drag.tile)
+                return;
+            const prev = oldIndex.get(button);
+            if (prev === undefined || prev === index)
+                return;
+            const dx = ((prev % COLUMNS) - (index % COLUMNS)) * this._drag.stepX;
+            const dy = (Math.floor(prev / COLUMNS) - Math.floor(index / COLUMNS)) * this._drag.stepY;
+            button.remove_transition('translation-x');
+            button.remove_transition('translation-y');
+            button.translation_x += dx;
+            button.translation_y += dy;
+            button.ease({
+                translation_x: 0,
+                translation_y: 0,
+                duration: DRAG_ANIM_MS,
+                mode: Clutter.AnimationMode.EASE_OUT_QUAD,
+            });
+        });
+    }
+
+    _finishDrag() {
+        const drag = this._drag;
+        this._stopDragScroll();
+        this._drag = null;
+        global.display.set_cursor(Meta.Cursor.DEFAULT);
+
+        if (drag.currentIndex !== drag.originalIndex) {
+            const ids = this._settings.get_strv('pinned-apps');
+            const visibleIds = drag.originalOrder.map(({app}) => app.id);
+            this._settings.set_strv('pinned-apps',
+                reorderIds(ids, visibleIds, drag.originalIndex, drag.currentIndex));
+        }
+
+        const {ghost, tile} = drag;
+        const destX = drag.originX + (drag.currentIndex % COLUMNS) * drag.stepX;
+        const destY = drag.originY + Math.floor(drag.currentIndex / COLUMNS) * drag.stepY -
+            this._scroll.vadjustment.value;
+        this._settling = {ghost, tile};
+        ghost.ease({
+            x: destX,
+            y: destY,
+            scale_x: 1,
+            scale_y: 1,
+            duration: 120,
+            mode: Clutter.AnimationMode.EASE_OUT_QUAD,
+            onComplete: () => this._finishSettling(),
+        });
+    }
+
+    _cancelDrag() {
+        const drag = this._drag;
+        if (!drag?.active)
+            return;
+        this._stopDragScroll();
+        this._drag = null;
+        global.display.set_cursor(Meta.Cursor.DEFAULT);
+        this._pinnedTiles = [...drag.originalOrder];
+        this._reflowGrid(false);
+        for (const {button} of this._pinnedTiles) {
+            button.remove_transition('translation-x');
+            button.remove_transition('translation-y');
+            button.set_translation(0, 0, 0);
+        }
+        drag.ghost?.destroy();
+        drag.tile.remove_style_class_name('baslat-tile-placeholder');
+        drag.tile.child.opacity = 255;
+    }
+
+    _finishSettling() {
+        if (!this._settling)
+            return;
+        const {ghost, tile} = this._settling;
+        this._settling = null;
+        ghost.destroy();
+        if (tile.get_parent()) {
+            tile.remove_style_class_name('baslat-tile-placeholder');
+            if (tile.child)
+                tile.child.opacity = 255;
+        }
+    }
+
+    _abortDrag() {
+        this._finishSettling();
+        if (!this._drag)
+            return;
+        const drag = this._drag;
+        this._stopDragScroll();
+        this._drag = null;
+        if (!drag.active)
+            return;
+        global.display.set_cursor(Meta.Cursor.DEFAULT);
+        drag.ghost?.destroy();
+        if (drag.tile.get_parent()) {
+            drag.tile.remove_style_class_name('baslat-tile-placeholder');
+            if (drag.tile.child)
+                drag.tile.child.opacity = 255;
         }
     }
 
@@ -720,6 +1071,7 @@ class StartMenu {
         if (this._destroyed)
             return;
         this._destroyed = true;
+        this._abortDrag();
         if (this._refreshId)
             GLib.source_remove(this._refreshId);
         Main.overview.disconnectObject(this);

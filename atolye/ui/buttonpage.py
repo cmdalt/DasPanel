@@ -1,4 +1,4 @@
-"""Pencere düğmeleri sayfası: kapatma, küçültme ve büyütme düğmelerini tasarlama."""
+"""Windows sayfası: pencere ayarları, ardından kapatma, küçültme ve büyütme düğmelerini tasarlama."""
 
 from dataclasses import replace
 
@@ -39,8 +39,10 @@ def controls(design):
 
 
 class ButtonPage(Adw.PreferencesPage):
-    def __init__(self, window):
+    def __init__(self, window, add_settings):
+        """add_settings(sayfa), katalogdaki pencere ayarlarını sayfanın başına ekler."""
         super().__init__()
+        add_settings(self)
         self.window = window
         self.design = winbuttons.load()
         self.gsettings = settings.get_settings("org.gnome.desktop.wm.preferences")

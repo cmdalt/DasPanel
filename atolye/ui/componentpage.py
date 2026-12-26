@@ -1,8 +1,8 @@
 """Atölye bileşenlerini açan satır; Panel ve Bulanıklık sayfalarının üst bölümü."""
 
-from gi.repository import Adw, GLib
+from gi.repository import Adw, Gdk, GLib
 
-from .. import components, settings, shell
+from .. import components, macos, profiles, settings, shell
 from .common import action_button, confirm
 
 SHELL = "org.gnome.shell"
@@ -128,16 +128,46 @@ class ComponentPage(Adw.PreferencesPage):
         super().__init__()
         self.window, self.component = window, component
         self.layout_rows = []
-        group = Adw.PreferencesGroup()
+        # Panel kapalıyken öteki ayarlar işe yaramaz; bu bölümü pencere Görünüm'ün başına koyar.
+        self.intro = group = Adw.PreferencesGroup()
         self.toggle = ComponentSwitch(window, component, f"{component.title} kullan",
                                       f"{component.based_on} temel alınmıştır", self._changed)
         group.add(self.toggle.row)
-        self.all = Adw.ActionRow(title="Tüm ayarlar",
-                                 subtitle="Bu sayfada olmayan seçenekler", sensitive=False)
-        self.all.add_suffix(action_button("Aç", self._open_all))
-        group.add(self.all)
+        self.preset = Adw.ActionRow(
+            title="macOS masaüstü düzeni",
+            subtitle="Üst çubuk, cam Dock, araç takımları ve sol pencere düğmelerini uygular")
+        self.preset.add_suffix(action_button("Uygula", self._apply_macos, "suggested-action"))
+        group.add(self.preset)
         group.add(self.toggle.old)
-        self.add(group)
+        self.all = Adw.ActionRow(title="Gelişmiş panel ayarları",
+                                 subtitle="Dash to Panel'in tüm ayrıntılı seçenekleri",
+                                 sensitive=False)
+        self.all.add_suffix(action_button("Aç", self._open_all))
+
+    def add_footer(self):
+        footer = Adw.PreferencesGroup()
+        footer.add(self.all)
+        self.add(footer)
+
+    def _apply_macos(self):
+        try:
+            profiles.backup()
+        except (OSError, ValueError) as error:
+            self.window.toast(str(error))
+            return
+        display = Gdk.Display.get_default()
+        count = display.get_monitors().get_n_items() if display else 1
+        try:
+            macos.apply_preset(count)
+        except OSError as error:
+            self.window.toast(str(error))
+            return
+        if self.toggle.service.proxy:
+            steps = []
+            for comp in (components.PANEL, components.MAC, components.TOPBAR, components.START):
+                steps.append(("EnableExtension", comp.uuid))
+            self.toggle.run(*steps)
+        self.window.toast("macOS düzeni uygulandı. Önceki ayarlar yedeklendi.")
 
     def _changed(self, status):
         self.all.set_sensitive(status.on)

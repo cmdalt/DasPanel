@@ -3,26 +3,182 @@
   <schema id="org.gnome.shell.extensions.atolye-mac" path="/org/gnome/shell/extensions/atolye-mac/">
     <key name="bar-height" type="i">
       <range min="24" max="64"/>
-      <default>32</default>
+      <default>28</default>
       <summary>Üst panelin kalınlığı (piksel); değiştirilmediyse temanınki kullanılır</summary>
     </key>
     <key name="custom-opacity" type="b">
-      <default>false</default>
+      <default>true</default>
       <summary>Üst panelin opaklığını bar-opacity belirlesin</summary>
     </key>
     <key name="bar-opacity" type="d">
       <range min="0" max="1"/>
-      <default>1</default>
+      <default>0.36</default>
       <summary>Üst panelin opaklığı</summary>
     </key>
     <key name="show-start" type="b"><default>true</default><summary>Başlat düğmesi</summary></key>
-    <key name="show-files" type="b"><default>true</default><summary>Files menüsü</summary></key>
+    <key name="show-app-menus" type="b"><default>true</default><summary>Etkin uygulama ve Dosya, Görünüm, Git, Pencere menüleri</summary></key>
+    <key name="show-timex" type="b"><default>true</default><summary>Üst çubukta Timex mola zamanlayıcısı</summary></key>
+    <key name="timex-sound" type="b"><default>false</default><summary>Timex süresi dolunca alarm sesi çal</summary></key>
+    <key name="timex-custom-minutes" type="i">
+      <range min="1" max="720"/>
+      <default>1</default>
+      <summary>Timex özel süre varsayılanı (dakika)</summary>
+    </key>
+    <key name="timex-snooze-minutes" type="i">
+      <range min="1" max="60"/>
+      <default>5</default>
+      <summary>Erteleme ve süre ekleme miktarı (dakika)</summary>
+    </key>
+    <key name="timex-flash-top-panel" type="b">
+      <default>true</default>
+      <summary>Süre bitince üst panel kırmızı yanıp sönsün</summary>
+    </key>
+    <key name="timex-flash-bottom-panel" type="b">
+      <default>false</default>
+      <summary>Süre bitince alt panel (Dock) kırmızı yanıp sönsün</summary>
+    </key>
+    <key name="timex-flash-speed" type="s">
+      <choices><choice value='slow'/><choice value='normal'/><choice value='fast'/></choices>
+      <default>'fast'</default>
+      <summary>Alarm yanıp sönme hızı</summary>
+    </key>
+    <key name="timex-sound-repeat" type="b">
+      <default>false</default>
+      <summary>Alarm kapatılana kadar sesi aralıklarla tekrarla</summary>
+    </key>
+    <key name="timex-notify" type="b">
+      <default>true</default>
+      <summary>Süre dolunca masaüstü bildirimi göster</summary>
+    </key>
+    <key name="timex-end-action" type="s">
+      <choices><choice value='none'/><choice value='logout-dialog'/><choice value='poweroff-dialog'/><choice value='lock-screen'/><choice value='suspend'/></choices>
+      <default>'none'</default>
+      <summary>Süre dolunca yapılacak otomatik işlem</summary>
+    </key>
+    <key name="show-dock-extras" type="b"><default>true</default><summary>Dock'ta İndirilenler ve Çöp Kutusu</summary></key>
+    <key name="show-widgets" type="b"><default>true</default><summary>Masaüstü araç takımlarını göster</summary></key>
+    <key name="show-widget-calendar" type="b"><default>false</default><summary>Takvim araç takımını göster</summary></key>
+    <key name="show-widget-clock" type="b"><default>false</default><summary>Analog saat araç takımını göster</summary></key>
+    <key name="show-widget-photo" type="b"><default>false</default><summary>Fotoğraf araç takımını göster</summary></key>
+    <key name="widget-photo" type="s">
+      <default>''</default>
+      <summary>Fotoğraf araç takımı resmi; ~/.local/share/atolye/widgets içindeki dosya adı</summary>
+    </key>
+    <key name="show-widget-weather" type="b"><default>true</default><summary>Hava durumu araç takımını göster</summary></key>
+    <key name="weather-postal-code" type="s">
+      <default>''</default>
+      <summary>Hava durumunun gösterileceği yerin posta kodu; boşsa ağa bağlanılmaz</summary>
+    </key>
+    <key name="weather-country" type="s">
+      <choices><choice value='DE'/><choice value='TR'/><choice value='AT'/><choice value='CH'/><choice value='NL'/><choice value='BE'/><choice value='FR'/><choice value='IT'/><choice value='ES'/><choice value='GB'/><choice value='US'/></choices>
+      <default>'DE'</default>
+      <summary>Posta kodunun ülkesi</summary>
+    </key>
+    <key name="weather-days" type="s">
+      <choices><choice value='3'/><choice value='7'/></choices>
+      <default>'7'</default>
+      <summary>Hava durumunda gösterilen gün sayısı</summary>
+    </key>
+    <key name="widget-weather-width" type="i">
+      <range min="240" max="640"/>
+      <default>413</default>
+      <summary>Hava durumu widget genişliği (mantıksal piksel); yükseklik orantılıdır</summary>
+    </key>
+    <key name="widget-weather-x" type="i">
+      <default>1037</default>
+      <summary>Hava durumu widget X konumu (-1: otomatik)</summary>
+    </key>
+    <key name="widget-weather-y" type="i">
+      <default>328</default>
+      <summary>Hava durumu widget Y konumu (-1: otomatik)</summary>
+    </key>
+    <key name="show-widget-radio" type="b"><default>true</default><summary>İnternet radyosu araç takımını göster</summary></key>
+    <key name="radio-stations" type="a(ss)">
+      <default>[('Klassik Radio', 'http://stream.klassikradio.de/live/mp3-192/www.klassikradio.de/'), ('Pure Verdi', 'http://stream.klassikradio.de/verdi/mp3-192/www.klassikradio.de/'), ('Pure Mozart', 'http://stream.klassikradio.de/mozart/mp3-192/www.klassikradio.de/')]</default>
+      <summary>İnternet radyosu istasyonları: (ad, yayın adresi), en çok 5</summary>
+    </key>
+    <key name="radio-station" type="s">
+      <default>'http://stream.klassikradio.de/mozart/mp3-192/www.klassikradio.de/'</default>
+      <summary>Son çalınan istasyonun adresi</summary>
+    </key>
+    <key name="radio-volume" type="i">
+      <range min="0" max="100"/>
+      <default>51</default>
+      <summary>İnternet radyosunun ses düzeyi (yüzde)</summary>
+    </key>
+    <key name="widget-radio-width" type="i">
+      <range min="260" max="640"/>
+      <default>532</default>
+      <summary>İnternet radyosu widget genişliği (mantıksal piksel); yükseklik orantılıdır</summary>
+    </key>
+    <key name="widget-radio-x" type="i">
+      <default>920</default>
+      <summary>İnternet radyosu widget X konumu (-1: otomatik)</summary>
+    </key>
+    <key name="widget-radio-y" type="i">
+      <default>52</default>
+      <summary>İnternet radyosu widget Y konumu (-1: otomatik)</summary>
+    </key>
+    <key name="widgets-position" type="s">
+      <choices><choice value='left'/><choice value='right'/></choices>
+      <default>'left'</default>
+      <summary>Masaüstü araç takımlarının konumu</summary>
+    </key>
+    <key name="widgets-locked" type="b">
+      <default>false</default>
+      <summary>Masaüstü widget'larını kilitle (taşıma ve boyutlandırmayı kapat)</summary>
+    </key>
+    <key name="widget-calendar-size" type="i">
+      <range min="120" max="420"/>
+      <default>279</default>
+      <summary>Takvim widget boyutu (mantıksal piksel)</summary>
+    </key>
+    <key name="widget-clock-size" type="i">
+      <range min="120" max="420"/>
+      <default>280</default>
+      <summary>Analog saat widget boyutu (mantıksal piksel)</summary>
+    </key>
+    <key name="widget-photo-width" type="i">
+      <range min="140" max="640"/>
+      <default>640</default>
+      <summary>Fotoğraf widget genişliği (mantıksal piksel)</summary>
+    </key>
+    <key name="widget-photo-height" type="i">
+      <range min="100" max="480"/>
+      <default>168</default>
+      <summary>Fotoğraf widget yüksekliği (mantıksal piksel)</summary>
+    </key>
+    <key name="widget-calendar-x" type="i">
+      <default>-1</default>
+      <summary>Takvim widget X konumu (-1: otomatik)</summary>
+    </key>
+    <key name="widget-calendar-y" type="i">
+      <default>-1</default>
+      <summary>Takvim widget Y konumu (-1: otomatik)</summary>
+    </key>
+    <key name="widget-clock-x" type="i">
+      <default>-1</default>
+      <summary>Analog saat widget X konumu (-1: otomatik)</summary>
+    </key>
+    <key name="widget-clock-y" type="i">
+      <default>-1</default>
+      <summary>Analog saat widget Y konumu (-1: otomatik)</summary>
+    </key>
+    <key name="widget-photo-x" type="i">
+      <default>-1</default>
+      <summary>Fotoğraf widget X konumu (-1: otomatik)</summary>
+    </key>
+    <key name="widget-photo-y" type="i">
+      <default>-1</default>
+      <summary>Fotoğraf widget Y konumu (-1: otomatik)</summary>
+    </key>
+    <key name="show-files" type="b"><default>false</default><summary>Files menüsü</summary></key>
     <key name="show-clock" type="b"><default>true</default><summary>Tarih ve saat</summary></key>
     <key name="show-wifi" type="b"><default>true</default><summary>Wi-Fi düğmesi</summary></key>
     <key name="show-battery" type="b"><default>true</default><summary>Pil düğmesi</summary></key>
     <key name="show-control-center" type="b"><default>true</default><summary>Denetim Merkezi</summary></key>
     <key name="show-shutdown" type="b"><default>true</default><summary>Kapatma düğmesi</summary></key>
-    <key name="show-search" type="b"><default>true</default><summary>Arama kutusu</summary></key>
+    <key name="show-search" type="b"><default>false</default><summary>Arama kutusu</summary></key>
     <key name="show-settings" type="b"><default>true</default><summary>Ayarlar düğmesi</summary></key>
     <key name="show-lock" type="b"><default>true</default><summary>Menüdeki kilitleme düğmesi</summary></key>
     <key name="row-place" type="s">
@@ -41,15 +197,15 @@
       <summary>Tek panelde kullanıcı, arama, ayarlar ve kapatmanın yeri</summary>
     </key>
     <key name="status-order" type="as">
-      <default>['clock', 'wifi', 'battery', 'control-center']</default>
+      <default>['battery', 'wifi', 'search', 'clock', 'control-center']</default>
       <summary>Sağdaki öğelerin soldan sağa sırası</summary>
     </key>
     <key name="group-order" type="as">
-      <default>['start', 'search', 'settings', 'shutdown', 'files', 'apps', 'extras']</default>
+      <default>['start', 'files', 'apps', 'extras']</default>
       <summary>Uygulama grubunun soldan sağa sırası; extras: İndirilenler ve çöp kutusu</summary>
     </key>
     <key name="clock-in-status" type="b">
-      <default>false</default>
+      <default>true</default>
       <summary>Tarih ve saat ortada değil, sağdaki simgelerin arasında dursun</summary>
     </key>
   </schema>

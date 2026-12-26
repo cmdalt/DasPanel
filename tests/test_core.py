@@ -2,6 +2,8 @@
 
 import json
 import os
+import shutil
+import subprocess
 import tempfile
 import unittest
 from pathlib import Path
@@ -11,7 +13,7 @@ from gi.repository import GLib
 
 os.environ["GSETTINGS_BACKEND"] = "memory"
 
-from atolye import catalog, components, maintenance, profiles, scaffold, settings, shell, themes  # noqa: E402
+from atolye import catalog, components, macos, maintenance, profiles, radio, scaffold, settings, shell, themes  # noqa: E402
 
 
 class Buttons(unittest.TestCase):
@@ -136,10 +138,251 @@ class ShellBuild(unittest.TestCase):
             self.assertIsNotNone(settings.get_settings(component.schema))
             self.assertTrue(list(folder.glob("locale/tr/LC_MESSAGES/*.mo")))
 
-    def test_single_panel_is_the_default(self):
+    def test_macos_dock_is_the_default(self):
         panel = settings.get_settings(components.PANEL.schema)
-        self.assertTrue(panel.get_default_value("atolye-merged").unpack())
+        self.assertFalse(panel.get_default_value("atolye-merged").unpack())
         self.assertTrue(panel.get_default_value("stockgs-keep-top-panel").unpack())
+        self.assertEqual(panel.get_default_value("dot-style-focused").unpack(), "DOTS")
+        self.assertFalse(panel.get_default_value("animate-appicon-hover").unpack())
+        self.assertEqual(panel.get_default_value("global-border-radius").unpack(), 5)
+        self.assertEqual(panel.get_default_value("panel-size").unpack(), 50)
+        self.assertEqual(panel.get_default_value("panel-top-bottom-margins").unpack(), 8)
+        self.assertTrue(panel.get_default_value("intellihide-hide-from-windows").unpack())
+        self.assertEqual(panel.get_default_value("intellihide-behaviour").unpack(), "ALL_WINDOWS")
+        self.assertEqual(panel.get_default_value("atolye-show-apps-index").unpack(), -1)
+        panel_dir = self.root / components.PANEL.uuid
+        self.assertIn("clipContainer._dtpPanel = this._dtpPanel",
+                      (panel_dir / "intellihide.js").read_text(encoding="utf-8"))
+        proximity_src = (panel_dir / "proximity.js").read_text(encoding="utf-8")
+        self.assertIn("panel?.geom?.dynamic", proximity_src)
+        self.assertIn("this._onRectChanged?.()", proximity_src)
+        self.assertIn("'size-changed'", proximity_src)
+        app_icons_src = (panel_dir / "appIcons.js").read_text(encoding="utf-8")
+        self.assertIn("_isShowAppsIcon", app_icons_src)
+        self.assertIn("makeDraggable", app_icons_src)
+        panel_src = (panel_dir / "panel.js").read_text(encoding="utf-8")
+        self.assertIn("Pos.SHOW_APPS_BTN", panel_src)
+        taskbar_src = (panel_dir / "taskbar.js").read_text(encoding="utf-8")
+        self.assertIn("_placeShowAppsIcon", taskbar_src)
+        self.assertIn("atolye-show-apps-index", taskbar_src)
+        mac = settings.get_settings(components.MAC.schema)
+        for key in ("show-app-menus", "show-timex", "timex-sound", "timex-custom-minutes",
+                    "timex-snooze-minutes", "timex-flash-top-panel", "timex-flash-bottom-panel",
+                    "timex-flash-speed", "timex-sound-repeat", "timex-notify", "timex-end-action",
+                    "show-dock-extras", "show-widgets",
+                    "show-widget-calendar", "show-widget-clock", "show-widget-photo",
+                    "widget-photo", "widgets-position", "widgets-locked",
+                    "widget-calendar-size", "widget-clock-size",
+                    "widget-photo-width", "widget-photo-height",
+                    "widget-calendar-x", "widget-calendar-y",
+                    "widget-clock-x", "widget-clock-y",
+                    "widget-photo-x", "widget-photo-y"):
+            self.assertTrue(settings.has_key(components.MAC.schema, key), key)
+        self.assertTrue(mac.get_default_value("clock-in-status").unpack())
+        self.assertTrue(mac.get_default_value("show-widgets").unpack())
+        self.assertFalse(mac.get_default_value("widgets-locked").unpack())
+        self.assertEqual(mac.get_default_value("widget-calendar-size").unpack(), 279)
+        self.assertEqual(mac.get_default_value("widget-clock-size").unpack(), 280)
+        self.assertEqual(mac.get_default_value("widget-photo-width").unpack(), 640)
+        self.assertEqual(mac.get_default_value("widget-photo-height").unpack(), 168)
+        for coord in ("widget-calendar-x", "widget-calendar-y",
+                      "widget-clock-x", "widget-clock-y",
+                      "widget-photo-x", "widget-photo-y"):
+            self.assertEqual(mac.get_default_value(coord).unpack(), -1)
+        self.assertTrue(mac.get_default_value("show-timex").unpack())
+        self.assertFalse(mac.get_default_value("timex-sound").unpack())
+        self.assertEqual(mac.get_default_value("timex-custom-minutes").unpack(), 1)
+        self.assertEqual(mac.get_default_value("timex-snooze-minutes").unpack(), 5)
+        self.assertTrue(mac.get_default_value("timex-flash-top-panel").unpack())
+        self.assertFalse(mac.get_default_value("timex-flash-bottom-panel").unpack())
+        self.assertEqual(mac.get_default_value("timex-flash-speed").unpack(), "fast")
+        self.assertFalse(mac.get_default_value("timex-sound-repeat").unpack())
+        self.assertTrue(mac.get_default_value("timex-notify").unpack())
+        self.assertEqual(mac.get_default_value("timex-end-action").unpack(), "none")
+        timex_page = next(p for p in catalog.PAGES if p.name == "timex")
+        timex_keys = {item.key for group in timex_page.groups for item in group.items}
+        for key in ("show-timex", "timex-custom-minutes", "timex-snooze-minutes",
+                    "timex-flash-top-panel", "timex-flash-bottom-panel", "timex-flash-speed",
+                    "timex-sound", "timex-sound-repeat", "timex-notify", "timex-end-action"):
+            self.assertIn(key, timex_keys)
+        widgets_page = next(p for p in catalog.PAGES if p.name == "widgets")
+        widgets_keys = {item.key for group in widgets_page.groups for item in group.items}
+        for key in ("show-widgets", "widgets-locked", "widgets-position",
+                    "show-widget-calendar", "widget-calendar-size",
+                    "show-widget-clock", "widget-clock-size",
+                    "show-widget-photo", "widget-photo",
+                    "widget-photo-width", "widget-photo-height"):
+            self.assertIn(key, widgets_keys)
+        component_keys = {item.key for p in catalog.COMPONENT_PAGES for g in p.groups for item in g.items}
+        self.assertNotIn("show-timex", component_keys)
+        self.assertNotIn("show-widgets", component_keys)
+        mac_dir = self.root / components.MAC.uuid
+        timex_src = (mac_dir / "timex.js").read_text(encoding="utf-8")
+        self.assertTrue((mac_dir / "timex.js").is_file())
+        self.assertIn("atolye-timex-dock-alarm", timex_src)
+        self.assertIn("DOCK_HOLD_FLAG", timex_src)
+        self.assertIn("activateLogout", timex_src)
+        self.assertIn("timex-end-action", timex_src)
+        self.assertIn("topPanelAlarmRules", timex_src)
+        self.assertIn("TOP_ALARM_RULES_BRIGHT", timex_src)
+        mac_ext_src = (mac_dir / "extension.js").read_text(encoding="utf-8")
+        self.assertIn("atolye-mac-timex", mac_ext_src)
+        self.assertIn("topPanelAlarmRules", mac_ext_src)
+        widgets_src = (mac_dir / "widgets.js").read_text(encoding="utf-8")
+        self.assertIn("global.display.connectObject(\n            'workareas-changed'", widgets_src)
+        self.assertIn("global.display.disconnectObject(this);", widgets_src)
+        self.assertIn("pushModal", widgets_src)
+        self.assertIn("SE_RESIZE", widgets_src)
+        self.assertIn("widgets-locked", widgets_src)
+        self.assertIn("ext.xBearing", widgets_src)
+        self.assertIn("ext.yBearing", widgets_src)
+        card_ctor = widgets_src.split("_createCard(", 1)[1].split("actor.add_child(content)", 1)[0]
+        self.assertNotIn("clip_to_allocation: true", card_ctor)
+        self.assertNotIn(
+            "Main.layoutManager.connectObject(\n"
+            "            'monitors-changed', () => this._schedulePosition(),\n"
+            "            'workareas-changed'",
+            widgets_src,
+        )
+        mac_css = (mac_dir / "stylesheet.css").read_text(encoding="utf-8")
+        self.assertIn("atolye-timex-alarm", mac_css)
+        self.assertIn("atolye-timex-dock-alarm", mac_css)
+        self.assertIn("box-shadow: none;", mac_css)
+        self.assertNotIn("0 8px 24px rgba(0,0,0,0.28)", mac_css)
+        self.assertNotIn("0 14px 34px rgba(0,0,0,0.42)", mac_css)
+        topbar_src = (self.root / components.TOPBAR.uuid / "extension.js").read_text(encoding="utf-8")
+        self.assertIn("'timex'", topbar_src)
+
+    def test_weather_widget(self):
+        mac = settings.get_settings(components.MAC.schema)
+        self.assertEqual(mac.get_default_value("weather-postal-code").unpack(), "")
+        self.assertEqual(mac.get_default_value("weather-days").unpack(), "7")
+        page = next(p for p in catalog.PAGES if p.name == "widgets")
+        items = {item.key: item for group in page.groups for item in group.items}
+        self.assertEqual(items["weather-postal-code"].kind, "text")
+        for key in ("weather-days", "weather-country"):
+            self.assertEqual([value for value, _ in items[key].choices],
+                             settings.allowed_values(components.MAC.schema, key))
+
+    @unittest.skipUnless(shutil.which("gjs"), "gjs yok")
+    def test_weather_parsing(self):
+        module = (self.root / components.MAC.uuid / "weather.js").as_uri()
+        script = """
+            const W = await import('%s');
+            print(JSON.stringify([
+                W.turkishProvince('34710'), W.turkishProvince('81000'), W.turkishProvince('82000'),
+                W.turkishProvince('00100'), W.normalizePostalCode('GB', 'sw1a 1aa'),
+                W.normalizePostalCode('NL', '1012 AB'), W.normalizePostalCode('DE', ' 10115 '),
+                W.describe(0, false).icon, W.describe(63).text,
+                W.parseForecast({current: {temperature_2m: 5, weather_code: 3, is_day: 1},
+                    daily: {time: ['2026-12-25', '2026-12-26'], weather_code: [3, 61],
+                        temperature_2m_max: [7, null], temperature_2m_min: [1, 2]}}).days.length,
+            ]));
+        """ % module
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "test.js"
+            path.write_text(script, encoding="utf-8")
+            done = subprocess.run(("gjs", "-m", str(path)), capture_output=True, text=True, timeout=30)
+        if "Soup" in done.stderr and "Typelib" in done.stderr:
+            self.skipTest("libsoup yok")
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual(json.loads(done.stdout), [
+            "İstanbul", "Düzce", None, None, "SW1A", "1012", "10115",
+            "weather-clear-night-symbolic", "Yağmurlu", 1])
+
+    def test_radio_stations(self):
+        mac = settings.get_settings(components.MAC.schema)
+        default = mac.get_default_value("radio-stations").unpack()
+        self.assertIn(mac.get_default_value("radio-station").unpack(), [url for _, url in default])
+        self.assertEqual([radio.clean_station(*station) for station in default], default)
+        page = next(p for p in catalog.PAGES if p.name == "widgets")
+        items = {item.key: item for group in page.groups for item in group.items}
+        self.assertEqual(items["radio-stations"].kind, "stations")
+        self.assertEqual(radio.clean_station("  A  B ", " example.org/live "),
+                         ("A B", "http://example.org/live"))
+        self.assertEqual(radio.clean_station("", "https://www.example.org:8000/x")[0], "example.org")
+        for bad in ("", "file:///etc/passwd", "http://", "http://a b/", "http://a:port/"):
+            with self.assertRaises(ValueError, msg=bad):
+                radio.clean_station("x", bad)
+        stations = []
+        for i in range(radio.MAX_STATIONS):
+            stations = radio.with_station(stations, None, (str(i), f"http://h/{i}"))
+        with self.assertRaises(ValueError):
+            radio.with_station(stations, None, ("yeni", "http://h/yeni"))
+        with self.assertRaises(ValueError):
+            radio.with_station(stations, 1, ("kopya", "http://h/0"))
+        self.assertEqual(radio.with_station(stations, 1, ("ad", "http://h/1"))[1][0], "ad")
+        source = (self.root / components.MAC.uuid / "radio.js").read_text(encoding="utf-8")
+        self.assertIn(f"MAX_STATIONS = {radio.MAX_STATIONS};", source)
+
+    @unittest.skipUnless(shutil.which("gjs"), "gjs yok")
+    def test_radio_parsing(self):
+        module = (self.root / components.MAC.uuid / "radio.js").as_uri()
+        script = """
+            const R = await import('%s');
+            print(JSON.stringify([
+                R.parseTitle('Georg Philipp Telemann - Suite - Aria', 'Klassik Radio'),
+                R.parseTitle('Klassik Radio', 'klassik radio'), R.parseTitle(' - '), R.parseTitle(null),
+                R.parseTitle('Haberler'),
+                R.isStreamUrl('file:///x'), R.isStreamUrl('https://h/x'),
+                R.isPlaylist('http://h/a.pls?x=1'), R.isPlaylist('http://h/a.m3u8'),
+                R.parsePlaylist('[playlist]\\nFile1=http://h/a\\nTitle1=x'),
+                R.parsePlaylist('#EXTM3U\\r\\nhttps://h/b\\r\\n'), R.parsePlaylist('yok'),
+            ]));
+        """ % module
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "test.js"
+            path.write_text(script, encoding="utf-8")
+            done = subprocess.run(("gjs", "-m", str(path)), capture_output=True, text=True, timeout=30)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual(json.loads(done.stdout), [
+            {"title": "Suite - Aria", "artist": "Georg Philipp Telemann"}, None, None, None,
+            {"title": "Haberler", "artist": ""}, False, True, True, False,
+            "http://h/a", "https://h/b", None])
+
+    def test_macos_preset_and_widget_photo(self):
+        from gi.repository import GdkPixbuf
+        # Bellekteki ayarlar bütün testlerde ortaktır; düzen sonraki testlere kalmasın.
+        self.addCleanup(profiles.reset_all)
+        with tempfile.TemporaryDirectory() as home, \
+                mock.patch.dict(os.environ, {"XDG_DATA_HOME": home, "XDG_CONFIG_HOME": home}):
+            macos.apply_preset(1)
+            panel = settings.get_settings(components.PANEL.schema)
+            mac = settings.get_settings(components.MAC.schema)
+            self.assertFalse(panel.get_boolean("atolye-merged"))
+            self.assertTrue(panel.get_boolean("stockgs-keep-top-panel"))
+            self.assertEqual(json.loads(panel.get_string("panel-lengths")), {"0": -1})
+            self.assertEqual(json.loads(panel.get_string("panel-positions")), {"0": "BOTTOM"})
+            self.assertEqual(panel.get_int("atolye-show-apps-index"), 0)
+            self.assertTrue(panel.get_boolean("intellihide-hide-from-windows"))
+            self.assertFalse(panel.get_boolean("intellihide-hide-from-monitor-windows"))
+            self.assertEqual(panel.get_string("intellihide-behaviour"), "ALL_WINDOWS")
+            self.assertEqual(mac.get_int("bar-height"), 28)
+            self.assertTrue(mac.get_boolean("show-timex"))
+            self.assertTrue(mac.get_boolean("show-widgets"))
+            self.assertFalse(mac.get_boolean("widgets-locked"))
+            self.assertEqual(mac.get_int("widget-calendar-size"), 158)
+            self.assertEqual(mac.get_int("widget-clock-size"), 158)
+            self.assertEqual(mac.get_int("widget-photo-width"), 330)
+            self.assertEqual(mac.get_int("widget-photo-height"), 158)
+            for coord in ("widget-calendar-x", "widget-calendar-y",
+                          "widget-clock-x", "widget-clock-y",
+                          "widget-photo-x", "widget-photo-y"):
+                self.assertEqual(mac.get_int(coord), -1)
+            self.assertEqual(mac.get_strv("status-order"),
+                             ["battery", "wifi", "search", "control-center", "clock"])
+            self.assertIsNone(macos.find_widget_photo("../secret.png"))
+            self.assertIsNone(macos.find_widget_photo(""))
+            src = Path(home) / "photo.png"
+            img = GdkPixbuf.Pixbuf.new(GdkPixbuf.Colorspace.RGB, True, 8, 800, 600)
+            img.fill(0x2288aaff)
+            img.savev(str(src), "png", [], [])
+            name = macos.store_widget_photo(src)
+            saved = GdkPixbuf.Pixbuf.new_from_file(str(macos.find_widget_photo(name)))
+            self.assertEqual((saved.get_width(), saved.get_height()), (660, 316))
+            src.write_text("not an image")
+            with self.assertRaises(ValueError):
+                macos.store_widget_photo(src)
 
     def test_gestures(self):
         folder = self.root / components.GESTURES.uuid
@@ -153,6 +396,24 @@ class ShellBuild(unittest.TestCase):
         self.assertEqual((data["uuid"], data["settings-schema"]),
                          (components.TOPBAR.uuid, components.TOPBAR.schema))
         self.assertTrue(settings.has_key(components.TOPBAR.schema, "icon-spacing"))
+
+    def test_terminal(self):
+        folder = self.root / components.TERMINAL.uuid
+        data = json.loads((folder / "metadata.json").read_text(encoding="utf-8"))
+        self.assertEqual((data["uuid"], data["settings-schema"]),
+                         (components.TERMINAL.uuid, components.TERMINAL.schema))
+        self.assertNotIn("atolye-original", data)
+        src = (folder / "extension.js").read_text(encoding="utf-8")
+        self.assertIn("Shell.BlurEffect", src)
+        self.assertIn("atolye-terminal-blur", src)
+        term = settings.get_settings(components.TERMINAL.schema)
+        self.assertEqual(term.get_default_value("opacity").unpack(), 80)
+        self.assertEqual(term.get_default_value("unfocused-opacity").unpack(), 80)
+        self.assertTrue(term.get_default_value("blur").unpack())
+        self.assertEqual(term.get_default_value("blur-radius").unpack(), 0)
+        self.assertAlmostEqual(term.get_default_value("blur-brightness").unpack(), 0.75)
+        self.assertFalse(term.get_default_value("blur-only-focused").unpack())
+        self.assertTrue(term.get_default_value("disable-in-fullscreen").unpack())
 
     def test_own_components(self):
         for component in components.OWN:

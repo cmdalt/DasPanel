@@ -2,7 +2,7 @@
 
 from gi.repository import Adw, Gdk, Gio, GLib, Gtk, Pango
 
-from .. import components, settings, themes, userphoto
+from .. import components, macos, radio, settings, themes, userphoto
 
 SETTLE = 250  # ms; basılı tutulan tuşun yineleme aralığından uzun
 
@@ -80,6 +80,26 @@ def _combo(gsettings, key, options, read, write):
 def _switch(item, gsettings):
     row = Adw.SwitchRow()
     gsettings.bind(item.key, row, "active", Gio.SettingsBindFlags.DEFAULT)
+    if item.key == "animate-appicon-hover":
+        def ensure_plank(r, _p):
+            if r.get_active() and gsettings.props.settings_schema.has_key(
+                    "animate-appicon-hover-animation-type"):
+                if gsettings.get_string("animate-appicon-hover-animation-type") == "SIMPLE":
+                    gsettings.set_string("animate-appicon-hover-animation-type", "PLANK")
+        row.connect("notify::active", ensure_plank)
+    elif item.key == "intellihide":
+        def ensure_dodge(r, _p):
+            schema = gsettings.props.settings_schema
+            if not r.get_active():
+                return
+            if schema.has_key("intellihide-hide-from-windows") and \
+                    schema.has_key("intellihide-hide-from-monitor-windows"):
+                if not gsettings.get_boolean("intellihide-hide-from-windows") and \
+                        not gsettings.get_boolean("intellihide-hide-from-monitor-windows"):
+                    gsettings.set_boolean("intellihide-hide-from-windows", True)
+                    if schema.has_key("intellihide-behaviour"):
+                        gsettings.set_string("intellihide-behaviour", "ALL_WINDOWS")
+        row.connect("notify::active", ensure_dodge)
     return row
 
 
@@ -127,6 +147,14 @@ def _spin(item, gsettings):
     kind = gsettings.get_value(item.key).get_type_string()
 
     def write(value):
+        if item.key == "trans-panel-opacity" and \
+                gsettings.props.settings_schema.has_key("trans-use-custom-opacity") and \
+                not gsettings.get_boolean("trans-use-custom-opacity"):
+            gsettings.set_boolean("trans-use-custom-opacity", True)
+        elif item.key == "bar-opacity" and \
+                gsettings.props.settings_schema.has_key("custom-opacity") and \
+                not gsettings.get_boolean("custom-opacity"):
+            gsettings.set_boolean("custom-opacity", True)
         gsettings.set_value(item.key, GLib.Variant(kind, value if kind == "d" else int(value)))
     return _number(item, gsettings, lambda: gsettings.get_value(item.key).unpack(), write)
 
@@ -355,6 +383,20 @@ def _image_dialog(title):
     return Gtk.FileDialog(title=title, default_filter=images)
 
 
+def _text(item, gsettings):
+    """Yazılan metin, Enter ya da onay düğmesiyle kaydedilir."""
+    row = Adw.EntryRow(show_apply_button=True)
+
+    def refresh():
+        current = gsettings.get_string(item.key)
+        if row.get_text() != current:
+            row.set_text(current)
+
+    _follow(row, gsettings, item.key, refresh)
+    row.connect("apply", lambda *_: gsettings.set_string(item.key, row.get_text().strip()))
+    return row
+
+
 def _photo(item, gsettings):
     row = Adw.ActionRow()
     avatar = Adw.Avatar(size=48, margin_top=6, margin_bottom=6)
@@ -392,6 +434,146 @@ def _photo(item, gsettings):
     return row
 
 
+def _widget_photo(item, gsettings):
+    row = Adw.ActionRow()
+    preview = Gtk.Picture(content_fit=Gtk.ContentFit.COVER, can_shrink=True)
+    preview.set_size_request(64, 32)
+    preview.set_valign(Gtk.Align.CENTER)
+    fallback = Gtk.Image(icon_name="image-x-generic-symbolic", pixel_size=24)
+    frame = Gtk.Frame(child=fallback, valign=Gtk.Align.CENTER,
+                      margin_top=6, margin_bottom=6)
+    remove = Gtk.Button(label="Kaldır", valign=Gtk.Align.CENTER, css_classes=["flat"])
+    button = Gtk.Button(label="Seç…", valign=Gtk.Align.CENTER)
+    row.add_prefix(frame)
+    row.add_suffix(remove)
+    row.add_suffix(button)
+    row.set_activatable_widget(button)
+
+    def refresh():
+        name = gsettings.get_string(item.key)
+        file = macos.find_widget_photo(name)
+        if file:
+            try:
+                preview.set_paintable(Gdk.Texture.new_from_filename(str(file)))
+                frame.set_child(preview)
+            except GLib.Error:
+                frame.set_child(fallback)
+        else:
+            frame.set_child(fallback)
+        remove.set_visible(bool(name))
+        row.set_subtitle("" if file else "Varsayılan manzara resmi gösteriliyor")
+
+    def finished(dialog, result):
+        try:
+            file = dialog.open_finish(result)
+        except GLib.Error:
+            return
+        try:
+            gsettings.set_string(item.key, macos.store_widget_photo(file.get_path() or ""))
+        except ValueError as error:
+            row.set_subtitle(str(error))
+
+    _follow(row, gsettings, item.key, refresh)
+    button.connect("clicked", lambda *_: _image_dialog("Fotoğraf kartı resmi seç").open(
+        button.get_root(), None, finished))
+    remove.connect("clicked", lambda *_: gsettings.reset(item.key))
+    return row
+
+
+def _station_dialog(parent, station, save):
+    """save(ad, adres) geçersiz değerde ValueError verir; iletisi pencerede gösterilir."""
+    name = Adw.EntryRow(title="Ad", text=station[0] if station else "")
+    url = Adw.EntryRow(title="Yayın adresi", text=station[1] if station else "",
+                       input_purpose=Gtk.InputPurpose.URL)
+    fields = Adw.PreferencesGroup()
+    fields.add(name)
+    fields.add(url)
+    error = Gtk.Label(wrap=True, xalign=0, visible=False, css_classes=["error"])
+    box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12,
+                  margin_top=12, margin_bottom=18, margin_start=18, margin_end=18)
+    box.append(fields)
+    box.append(error)
+    cancel = Gtk.Button(label="Vazgeç")
+    apply = Gtk.Button(label="Kaydet" if station else "Ekle", css_classes=["suggested-action"])
+    header = Adw.HeaderBar(show_start_title_buttons=False, show_end_title_buttons=False)
+    header.pack_start(cancel)
+    header.pack_end(apply)
+    view = Adw.ToolbarView(content=box)
+    view.add_top_bar(header)
+    dialog = Adw.Dialog(title="İstasyonu düzenle" if station else "İstasyon ekle",
+                        content_width=460, child=view)
+
+    def confirm(*_):
+        try:
+            save(name.get_text(), url.get_text())
+        except ValueError as problem:
+            error.set_label(str(problem))
+            error.set_visible(True)
+            return
+        dialog.close()
+
+    cancel.connect("clicked", lambda *_: dialog.close())
+    apply.connect("clicked", confirm)
+    name.connect("entry-activated", confirm)
+    url.connect("entry-activated", confirm)
+    dialog.present(parent)
+    return dialog
+
+
+def _stations(item, gsettings):
+    """Radyo istasyonları: ekleme, düzenleme, sıralama ve silme."""
+    row = Adw.ExpanderRow(expanded=True)
+    add = Gtk.Button(label="Ekle…", valign=Gtk.Align.CENTER)
+    row.add_suffix(add)
+    built = []
+
+    def read():
+        return gsettings.get_value(item.key).unpack()
+
+    def write(stations):
+        gsettings.set_value(item.key, GLib.Variant("a(ss)", stations))
+
+    def edit(index):
+        def save(name, url):
+            write(radio.with_station(read(), index, radio.clean_station(name, url)))
+        _station_dialog(row, None if index is None else read()[index], save)
+
+    def move_up(index):
+        stations = read()
+        stations.insert(index - 1, stations.pop(index))
+        write(stations)
+
+    def remove(index):
+        stations = read()
+        del stations[index]
+        write(stations)
+
+    def refresh():
+        for child in built:
+            row.remove(child)
+        built.clear()
+        stations = read()
+        for index, (name, url) in enumerate(stations):
+            child = Adw.ActionRow(title=name, subtitle=url, use_markup=False, subtitle_lines=1)
+            for icon, text, action in (("go-up-symbolic", "Yukarı taşı", move_up),
+                                       ("document-edit-symbolic", "Düzenle", edit),
+                                       ("user-trash-symbolic", "Sil", remove)):
+                button = Gtk.Button(icon_name=icon, tooltip_text=f"{name}: {text}",
+                                    valign=Gtk.Align.CENTER, css_classes=["flat"])
+                button.connect("clicked", lambda *_, action=action, index=index: action(index))
+                if action is move_up:
+                    button.set_sensitive(index > 0)
+                child.add_suffix(button)
+            row.add_row(child)
+            built.append(child)
+        row.set_subtitle(f"{len(stations)} / {radio.MAX_STATIONS}")
+        add.set_sensitive(len(stations) < radio.MAX_STATIONS)
+
+    _follow(row, gsettings, item.key, refresh)
+    add.connect("clicked", lambda *_: edit(None))
+    return row
+
+
 def _wallpaper(item, gsettings):
     row = Adw.ActionRow(subtitle_lines=1)
     button = Gtk.Button(label="Seç…", valign=Gtk.Align.CENTER)
@@ -422,8 +604,8 @@ def _wallpaper(item, gsettings):
 _BUILDERS = {
     "switch": _switch, "choice": _choice, "theme": _theme, "caps": _caps, "xkb": _xkb, "spin": _spin,
     "font": _font, "accent": _accent, "buttons": _buttons, "wallpaper": _wallpaper,
-    "photo": _photo,
+    "text": _text, "photo": _photo, "widget-photo": _widget_photo,
     "monitor-choice": _monitor_choice, "monitor-spin": _monitor_spin,
     "app-gap": _app_gap,
-    "order": _order,
+    "order": _order, "stations": _stations,
 }

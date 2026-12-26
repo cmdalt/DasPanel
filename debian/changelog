@@ -1,3 +1,169 @@
+atolye (0.16.14) unstable; urgency=medium
+
+  * Install only the program: remove the bundled JetBrainsMono Nerd Font and
+    the GNOME defaults (90_atolye.gschema.override) added in 0.16.13, and no
+    longer recommend papirus-icon-theme and desktop-base. The defaults of
+    Atolye's own components stay.
+
+ -- Atolye Developers <atolye@localhost>  Sat, 26 Dec 2026 01:00:00 +0100
+
+atolye (0.16.13) unstable; urgency=medium
+
+  * Use the maintainer's current layout as the defaults of all components:
+    Dock, top bar, start menu, desktop widgets, Timex and terminal.
+  * Ship GNOME defaults for fonts, themes, wallpaper, window buttons, keyboard
+    and GNOME Terminal in 90_atolye.gschema.override. They apply to every user
+    of a GNOME session and do not change values a user has already set.
+  * Bundle JetBrainsMono Nerd Font (Light, Bold, Bold Italic), the default
+    interface font.
+  * Recommend papirus-icon-theme and desktop-base.
+
+ -- Atolye Developers <atolye@localhost>  Sat, 26 Dec 2026 00:45:00 +0100
+
+atolye (0.16.12) unstable; urgency=medium
+
+  * Add an Internet Radio desktop widget: play and stop, up to five stations,
+    volume, and the current artist and title when the stream sends them.
+    Stations are added, edited, sorted and removed on the "Widget" page.
+    Playback runs in a separate GJS process with GStreamer, so a bad stream
+    cannot affect GNOME Shell, and continues while the screen is locked.
+
+ -- Atolye Developers <atolye@localhost>  Fri, 25 Dec 2026 23:30:00 +0100
+
+atolye (0.16.11) unstable; urgency=medium
+
+  * Add a Weather desktop widget with a 3 or 7 day forecast. The postal code,
+    country and forecast length are chosen on the "Widget" page. Data comes
+    from Open-Meteo; no request is made while the postal code is empty.
+
+ -- Atolye Developers <atolye@localhost>  Fri, 25 Dec 2026 22:45:00 +0100
+
+atolye (0.16.10) unstable; urgency=medium
+
+  * Remove dark rectangular corner/edge shadows from desktop widget cards by
+    setting box-shadow: none on .atolye-widget-card and .atolye-widget-active
+    and removing clip_to_allocation: true from the outer card actor (keeping
+    it on the calendar body).
+  * Fix GJS Cairo textExtents field names (xBearing/yBearing) in the analog
+    clock widget so numerals 1-12 render in place instead of leaving a black
+    smudge at the top-left corner.
+
+ -- Atolye Developers <atolye@localhost>  Fri, 25 Dec 2026 22:12:00 +0100
+
+atolye (0.16.9) unstable; urgency=medium
+
+  * Add a dedicated "Widget" menu page in Atölye with enable/disable toggles
+    for all desktop widgets, lock toggle, default corner position, custom photo
+    picker, per-widget size controls, and layout reset.
+  * Make Calendar, Analog Clock, and Photo desktop widgets independent floating
+    cards that can be dragged anywhere on the desktop and resized via a
+    bottom-right resize grip with GSettings persistence.
+
+ -- Atolye Developers <atolye@localhost>  Fri, 25 Dec 2026 22:05:00 +0100
+
+atolye (0.16.8) unstable; urgency=medium
+
+  * Fix atolye-macbar@atolye.org startup crash in widgets.js by connecting
+    'workareas-changed' on global.display instead of Main.layoutManager
+    (the crash caused GNOME Shell to unload stylesheet.css).
+  * Apply inline red alarm style rules to the top panel alongside CSS classes
+    during Timex alarms, add background-image: none, and simplify the CSS
+    box-shadow to a single valid St shadow value.
+
+ -- Atolye Developers <atolye@localhost>  Fri, 25 Dec 2026 21:48:00 +0100
+
+atolye (0.16.7) unstable; urgency=medium
+
+  * Add a dedicated "Timex" settings page in Atölye with general timer options
+    (visibility, default custom duration, snooze duration), alarm visuals/sound/
+    notification settings, and end-of-timer automatic actions.
+  * Enhance the Timex GNOME Shell component (atolye-macbar@atolye.org) with
+    synchronized red top and bottom panel (Dock) flashing alarms, adjustable
+    flash speed, repeating alarm sound, notification toggle, and automatic
+    end-of-timer actions (logout confirmation dialog, poweroff dialog, lock
+    screen, suspend).
+
+ -- Atolye Developers <atolye@localhost>  Fri, 25 Dec 2026 21:35:00 +0100
+
+atolye (0.16.6) unstable; urgency=medium
+
+  * Add the standalone Atölye Terminal GNOME Shell component
+    (atolye-terminal@atolye.org) that applies adjustable opacity and
+    background frosted-glass blur (Shell.BlurEffect) to terminal windows with
+    no external dependencies.
+  * Add a dedicated "Terminal" page in Atölye with transparency, unfocused
+    opacity, blur radius/brightness, focused-only blur, fullscreen opaque
+    toggle, and GNOME Terminal appearance options.
+
+ -- Atolye Developers <atolye@localhost>  Fri, 25 Dec 2026 21:25:00 +0100
+
+atolye (0.16.5) unstable; urgency=medium
+
+  * Add the Timex break/work timer menu next to "Pencere" in the macOS top
+    bar (atolye-macbar@atolye.org) with quick presets (5, 10, 15, 25, 30, 45,
+    60 min), custom minute entry, live countdown label, optional alarm sound,
+    desktop notification, and a pulsing red top-bar alarm when time expires.
+  * Exclude atolye-mac-timex from atolye-topbar status icon spacing and add
+    show-timex, timex-sound and timex-custom-minutes GSettings keys plus a
+    toggle on the "Dock ve Üst Çubuk" page.
+
+ -- Atolye Developers <atolye@localhost>  Fri, 25 Dec 2026 21:05:00 +0100
+
+atolye (0.16.4) unstable; urgency=medium
+
+  * Restore the top-bar status icon order control (status-order, including
+    Spotlight search) on the "Dock ve Üst Çubuk" page.
+  * Restore the "Üst Çubuk Simge Aralığı" group with the atolye-topbar toggle
+    and status icon spacing (icon-spacing) control on the "Dock ve Üst Çubuk"
+    page.
+
+ -- Atolye Developers <atolye@localhost>  Fri, 25 Dec 2026 20:45:00 +0100
+
+atolye (0.16.3) unstable; urgency=medium
+
+  * Make the Start Menu button (ShowAppsIcon) draggable to any position among
+    the Dock icons by placing it inside taskbar._box and wiring DND.makeDraggable.
+  * Persist the Start Menu button position in the new GSettings key
+    atolye-show-apps-index (0 = start, -1 = end) and reset it to 0 in the
+    macOS preset.
+
+ -- Atolye Developers <atolye@localhost>  Fri, 25 Dec 2026 20:40:00 +0100
+
+atolye (0.16.2) unstable; urgency=medium
+
+  * Make Dock auto-hide dodge overlapping windows by default
+    (intellihide-hide-from-windows=true, intellihide-behaviour=ALL_WINDOWS)
+    so the Dock stays visible whenever there is free space for it.
+  * Track the actual floating Dock pill bounds in proximity.js and
+    re-evaluate on minimize/unminimize/destroy/size-changed window events.
+  * Ensure enabling auto-hide from Atölye or the Mac top bar menu turns on
+    window-dodging when neither window-hide option is enabled.
+
+ -- Atolye Developers <atolye@localhost>  Fri, 25 Dec 2026 20:25:00 +0100
+
+atolye (0.16.1) unstable; urgency=medium
+
+  * Fix atolye-macbar startup crash (this._tracker initialized before menus).
+  * Hide clock, system indicators, left/center boxes and show-desktop sliver
+    on the bottom Dock by default so they only live in the top menu bar.
+  * Size desktop widgets via CSS for proper HiDPI scaling and use canonical
+    Cairo import with zero-size repaint guards.
+  * Disable dynamic opacity and border in the macOS preset for consistent
+    glass Dock appearance.
+
+ -- Atolye Developers <atolye@localhost>  Fri, 25 Dec 2026 20:06:00 +0100
+
+atolye (0.16.0) unstable; urgency=medium
+
+  * Authentic macOS desktop layout by default: slim translucent top menu bar
+    with system menu, active app menus and right-side Spotlight search,
+    floating glass Dock with magnification and running dots, and desktop
+    Calendar, Analog Clock and Photo widgets.
+  * Simplified "Dock ve Üst Çubuk" settings page with only everyday macOS
+    options and a one-click macOS preset button.
+
+ -- Atolye Developers <atolye@localhost>  Fri, 25 Dec 2026 19:50:00 +0100
+
 atolye (0.15.0) unstable; urgency=medium
 
   * Search, settings, lock and power are back in the start menu, now in its

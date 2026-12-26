@@ -5,21 +5,31 @@ Debian için GNOME özelleştirme ve geliştirme yardımcısı. Hedef sürüm De
 
 ## Bölümler
 
-- Görünüm, yazı tipleri, üst çubuk ve masaüstü, pencereler, klavye ve fare
+- Görünüm, yazı tipleri, üst çubuk ve masaüstü
+- Input: klavye, Mac klavyesinde Cmd, Option ve Ctrl tuşlarının yerini değiştirme, dokunmatik yüzey ve fare
 - İmleç: fare imlecinin şeklini, rengini ve boyutunu seçme (`atolye/cursor.py`); taş görünümlü
   hazır set (`atolye/gemset.py`)
-- Pencere düğmeleri: kapatma, küçültme, büyütme tasarımı (`atolye/winbuttons.py`)
+- Windows: pencere davranışı; kapatma, küçültme, büyütme düğmelerinin tasarımı (`atolye/winbuttons.py`)
   Kendi düğmesini çizen Electron uygulamaları için `atolye/electron.py`
-- Mac klavyesi: Cmd, Option ve Ctrl tuşlarının yerini değiştirme
 - Açılış: Plymouth animasyonu oluşturma, GRUB menüsünü gizleme
 - Panel: Dash to Panel'in Atölye'ye gömülü sürümü
 - Üst çubuktaki durum simgelerinin eşit ve ayarlanabilir aralığı (`shell/topbar`)
 - Üst çubuk ve dock için, tek panelde birleşebilen Mac düzeni (`shell/mac`), Super tuşuyla açılan başlat menüsü (`shell/start`)
+- Masaüstü widget'ları (`shell/mac/widgets.js`); internet radyosu ayrı süreçte çalar (`shell/mac/radio-player.js`)
 - Dokunmatik yüzey: üç parmakla sürükleme, basılı sol tuş gibi (`shell/gestures`)
 - Eklentiler: açma, kapatma, ayarlar, kaldırma
 - Bakım: güncelleme, gereksiz paketler, önbellek, günlükler, önerilen paketler
 - Profiller: ayarları dosyaya kaydetme, geri yükleme, sıfırlama
 - Geliştirici: yeni eklenti iskeleti, deneme oturumu, günlükler
+
+## Kurulum
+
+Hazır paketler `paketler/` klasöründedir (git'e eklenmez):
+
+    sudo apt install ./paketler/atolye_*_all.deb
+
+Sonra oturumu kapatıp yeniden aç. Kurulu program `/usr/share/atolye`, GNOME bileşenleri
+`/usr/share/gnome-shell/extensions/atolye-*@atolye.org` altındadır.
 
 ## Geliştirme
 
@@ -28,9 +38,16 @@ Debian için GNOME özelleştirme ve geliştirme yardımcısı. Hedef sürüm De
     GSETTINGS_BACKEND=memory python3 -m atolye             # kendi ayarlarına dokunmadan dene
     python3 -m unittest                                    # testler
     dpkg-buildpackage -us -uc -b                           # .deb üret
+    mv ../atolye_*_all.deb paketler/                       # paketi proje klasörüne al
+    rm ../atolye_*.buildinfo ../atolye_*.changes
 
 Yeni bir ayar eklemek için `atolye/catalog.py` dosyasına bir satır yazmak yeterlidir.
 Arayüz, profiller ve sıfırlama bu listeyi kullanır.
+
+## Varsayılan ayarlar
+
+Atölye bileşenlerinin varsayılanları `shell/*/schemas` ve `tools/build_shell.py` içindedir.
+Paket, GNOME'un kendi ayarlarının varsayılanlarını değiştirmez.
 
 ## Panel
 

@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<schemalist>
+  <schema id="org.atolye.shell.terminal" path="/org/atolye/shell/terminal/">
+    <key name="opacity" type="i">
+      <range min="30" max="100"/>
+      <default>80</default>
+      <summary>Etkin terminal penceresi opaklığı (%)</summary>
+    </key>
+    <key name="unfocused-opacity" type="i">
+      <range min="30" max="100"/>
+      <default>80</default>
+      <summary>Odak dışı terminal penceresi opaklığı (%)</summary>
+    </key>
+    <key name="blur" type="b">
+      <default>true</default>
+      <summary>Terminal arkasında bulanıklık (blur) efekti uygula</summary>
+    </key>
+    <key name="blur-radius" type="i">
+      <range min="0" max="60"/>
+      <default>0</default>
+      <summary>Arka plan bulanıklık yarıçapı</summary>
+    </key>
+    <key name="blur-brightness" type="d">
+      <range min="0.2" max="1.0"/>
+      <default>0.75</default>
+      <summary>Arka plan bulanıklık parlaklığı</summary>
+    </key>
+    <key name="blur-only-focused" type="b">
+      <default>false</default>
+      <summary>Bulanıklığı yalnızca etkin terminal penceresinde uygula</summary>
+    </key>
+    <key name="disable-in-fullscreen" type="b">
+      <default>true</default>
+      <summary>Tam ekranda şeffaflık ve bulanıklığı kapat</summary>
+    </key>
+  </schema>
+</schemalist>

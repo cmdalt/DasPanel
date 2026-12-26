@@ -1,0 +1,8 @@
+{
+  "uuid": "atolye-terminal@atolye.org",
+  "name": "Atölye Terminal",
+  "description": "Terminal pencerelerine şeffaflık ve arka plan bulanıklığı (blur) uygular.",
+  "shell-version": ["46", "47", "48"],
+  "settings-schema": "org.atolye.shell.terminal",
+  "version": 1
+}

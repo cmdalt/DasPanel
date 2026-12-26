@@ -2,7 +2,7 @@
 <schemalist>
   <schema id="org.gnome.shell.extensions.atolye-baslat" path="/org/gnome/shell/extensions/atolye-baslat/">
     <key name="pinned-apps" type="as">
-      <default>['org.gnome.Nautilus.desktop', 'chromium.desktop', 'firefox-esr.desktop', 'org.gnome.Terminal.desktop', 'org.gnome.TextEditor.desktop', 'org.gnome.Settings.desktop', 'com.anthropic.Claude.desktop', 'chatgpt.desktop', 'antigravity-app.desktop', 'jetbrains-studio.desktop', 'org.gnome.Calculator.desktop', 'org.gnome.Calendar.desktop', 'org.gnome.Evolution.desktop', 'libreoffice-writer.desktop', 'libreoffice-calc.desktop', 'org.gnome.Software.desktop', 'org.gnome.SystemMonitor.desktop', 'org.atolye.Atolye.desktop']</default>
+      <default>['chromium.desktop', 'org.gnome.Terminal.desktop', 'org.gnome.TextEditor.desktop', 'org.gnome.Settings.desktop', 'com.anthropic.Claude.desktop', 'chatgpt.desktop', 'antigravity-app.desktop', 'jetbrains-studio.desktop', 'org.gnome.Calculator.desktop', 'org.gnome.Software.desktop', 'org.atolye.Atolye.desktop', 'org.gnome.Characters.desktop']</default>
       <summary>Başlat menüsüne sabitlenen uygulamalar</summary>
     </key>
     <key name="show-recent" type="b">
