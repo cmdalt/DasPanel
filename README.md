@@ -37,9 +37,9 @@ Sonra oturumu kapatıp yeniden aç. Kurulu program `/usr/share/atolye`, GNOME bi
     python3 -m atolye                                      # kaynaktan çalıştır
     GSETTINGS_BACKEND=memory python3 -m atolye             # kendi ayarlarına dokunmadan dene
     python3 -m unittest                                    # testler
-    dpkg-buildpackage -us -uc -b                           # .deb üret
-    mv ../atolye_*_all.deb paketler/                       # paketi proje klasörüne al
-    rm ../atolye_*.buildinfo ../atolye_*.changes
+    sudo apt build-dep ./                                  # derleme araçlarını kur (bir kez)
+    tools/build_deb.sh                                     # .deb üret, paketler/ klasörüne koy
+    tools/build_deb.sh -v 0.16.15 -m "Değişiklik" -i       # sürümü yükselt, derle ve kur
 
 Yeni bir ayar eklemek için `atolye/catalog.py` dosyasına bir satır yazmak yeterlidir.
 Arayüz, profiller ve sıfırlama bu listeyi kullanır.
