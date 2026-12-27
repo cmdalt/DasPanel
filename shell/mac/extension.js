@@ -11,10 +11,12 @@ import UPower from 'gi://UPowerGlib';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import * as PanelMenu from 'resource:///org/gnome/shell/ui/panelMenu.js';
 import * as PopupMenu from 'resource:///org/gnome/shell/ui/popupMenu.js';
+import * as SystemActions from 'resource:///org/gnome/shell/misc/systemActions.js';
 import {InjectionManager} from 'resource:///org/gnome/shell/extensions/extension.js';
 import {ExtensionState} from 'resource:///org/gnome/shell/misc/extensionUtils.js';
 
 import {GuardedExtension} from './guard.js';
+import {FrostedBar, FrostedCalendar} from './frost.js';
 import {GitHub} from './github.js';
 import {fillGithubMenu} from './github-menu.js';
 import {Phones} from './phone.js';
@@ -39,9 +41,10 @@ const GITHUB = 'atolye-mac-github';
 const SEARCH = 'atolye-mac-search';
 const WIFI = 'atolye-mac-wifi';
 const POWER = 'atolye-mac-power';
+const SHUTDOWN = 'atolye-mac-shutdown';
 
 const LEFT_ROLES = [LOGO, PHONE, TIMEX_MENU, GITHUB];
-const STATUS_ROLES = [WIFI, POWER, SEARCH];
+const STATUS_ROLES = [WIFI, POWER, SEARCH, SHUTDOWN];
 
 // status-order ayarındaki adlar
 const ORDER = {
@@ -50,8 +53,9 @@ const ORDER = {
     'battery': POWER,
     'search': SEARCH,
     'control-center': 'quickSettings',
+    'shutdown': SHUTDOWN,
 };
-const DEFAULT_STATUS_ORDER = ['battery', 'wifi', 'search', 'control-center', 'clock'];
+const DEFAULT_STATUS_ORDER = ['battery', 'wifi', 'search', 'control-center', 'shutdown', 'clock'];
 
 // Mikrofon, kamera, konum ve ekran paylaşımı kullanılırken çubukta görünmeye devam eder.
 const KEPT_INDICATORS = ['_remoteAccess', '_camera', '_volumeInput', '_location', '_unsafeMode'];
@@ -66,6 +70,7 @@ const STATUS_KEYS = {
     [WIFI]: 'show-wifi',
     [POWER]: 'show-battery',
     [SEARCH]: 'show-search',
+    [SHUTDOWN]: 'show-shutdown',
 };
 
 // Verilen eklentilerden çalışanları.
@@ -180,6 +185,8 @@ class TopBar {
         this._written = new Set();
         const panel = Main.panel;
         panel.add_style_class_name('atolye-mac-bar');
+        this._frost = new FrostedBar();
+        this._calendarFrost = new FrostedCalendar();
 
         // Sol üstteki klasör simgesi; klasörleri ve çöp kutusunu açar
         const logoIcon = new St.Icon({
@@ -362,6 +369,7 @@ class TopBar {
 
     _applyStyle() {
         const rules = [];
+        this._frost.shown = !mergedPanel() && !Main.overview.visible && !Main.sessionMode.isLocked;
         if (mergedPanel()) {
             this._setStyle('');
             return;
@@ -399,6 +407,8 @@ class TopBar {
                     button.track_hover = true;
             }
         }
+        this._frost.destroy();
+        this._calendarFrost.destroy();
         this._phoneNotifications.destroy();
         this._phones.destroy();
         this._github.destroy();
@@ -474,6 +484,16 @@ class StatusButtons {
                 ? openSearch() : Clutter.EVENT_PROPAGATE);
         Main.panel.addToStatusArea(SEARCH, searchBtn, -1, 'right');
 
+        this._addButton(SHUTDOWN, 'Kapat ya da yeniden başlat', new St.Icon({
+            icon_name: 'system-shutdown-symbolic',
+            style_class: 'system-status-icon',
+        }), menu => this._fillShutdown(menu)).add_style_class_name('atolye-mac-shutdown');
+        // GNOME'un Denetim Merkezi'ndeki kapatma düğmesi; menüsü sistem satırının menüsüdür.
+        const {_systemItem: row} = system;
+        this._shutdownItem = row.child.get_children()
+            .find(child => child.menu && child.menu === row.menu) ?? null;
+        this._shutdownItem?.connectObject('notify::visible', () => this._syncShutdown(), this);
+
         const kept = KEPT_INDICATORS.map(name => this._quick[name]).filter(Boolean);
         this._kept = kept;
         const indicators = this._quick._indicators;
@@ -503,7 +523,16 @@ class StatusButtons {
     _apply() {
         applyVisibility(this._settings, STATUS_KEYS);
         this._syncCenter();
+        this._syncShutdown();
         this._wifi?._sync();
+    }
+
+    // Düğme çubuktayken Denetim Merkezi'nde ikinci kez görünmez.
+    _syncShutdown() {
+        if (this._settings.get_boolean('show-shutdown'))
+            this._shutdownItem?.hide();
+        else
+            this._shutdownItem?._sync();
     }
 
     // Kamera, mikrofon gibi uyarılar Denetim Merkezi kapalıyken de görünür.
@@ -651,6 +680,26 @@ class StatusButtons {
         this._apply();
     }
 
+    _fillShutdown(menu) {
+        menu.box.add_style_class_name('atolye-mac-session');
+        const actions = SystemActions.getDefault();
+        const add = (label, icon, property, activate) => {
+            // Çizgi simgeler kendi renginde çizilir; '-symbolic' olsalar GNOME içlerini doldururdu.
+            const item = menu.addAction(label, activate, Gio.icon_new_for_string(
+                `${this._path}/icons/atolye-session-${icon}.svg`));
+            item.setOrnament(PopupMenu.Ornament.HIDDEN);
+            // İzinler sonradan gelebilir; menü açıkken de güncel kalır.
+            actions.bind_property(property, item, 'visible', GObject.BindingFlags.SYNC_CREATE);
+        };
+        add('Uyku', 'sleep', 'can-suspend', () => actions.activateSuspend());
+        add('Yeniden başlat…', 'restart', 'can-restart', () => actions.activateRestart());
+        add('Kapat…', 'shutdown', 'can-power-off', () => actions.activatePowerOff());
+        menu.addMenuItem(new PopupMenu.PopupSeparatorMenuItem());
+        add('Oturumu kapat…', 'logout', 'can-logout', () => actions.activateLogout());
+        add('Kullanıcı değiştir…', 'switch-user', 'can-switch-user', () => actions.activateSwitchUser());
+        actions.forceUpdate();
+    }
+
     _fillPower(menu) {
         const battery = this._system._systemItem.powerToggle._proxy;
         if (battery.IsPresent) {
@@ -704,6 +753,9 @@ class StatusButtons {
         if (!this._centerIcon)
             return;
         this._quick._indicators.get_children().forEach(child => child.disconnectObject(this));
+        this._shutdownItem?.disconnectObject(this);
+        this._shutdownItem?._sync();
+        this._shutdownItem = null;
         this._centerIcon.destroy();
         this._quick.container.show();
         this._wifi?._sync();

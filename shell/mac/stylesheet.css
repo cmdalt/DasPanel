@@ -71,6 +71,127 @@
     box-shadow: inset 0 0 0 100px #ff7800 !important;
 }
 
+/* Güç düğmesi: yalnızca menüsü açıkken vurgulanır */
+#panel.atolye-mac-bar .panel-button.atolye-mac-shutdown:active,
+#panel.atolye-mac-bar .panel-button.atolye-mac-shutdown:checked {
+    border-radius: 7px;
+    background-color: rgba(255,255,255,0.13) !important;
+}
+#panel.atolye-mac-bar .panel-button.atolye-mac-shutdown:active StIcon,
+#panel.atolye-mac-bar .panel-button.atolye-mac-shutdown:checked StIcon {
+    icon-shadow: 0 0 6px rgba(190,235,240,0.75);
+}
+
+/* Güç menüsü: koyu, yarı saydam */
+.popup-menu-content.atolye-mac-session {
+    min-width: 212px;
+    padding: 8px;
+    border: 1px solid rgba(255,255,255,0.10);
+    border-radius: 15px;
+    background-color: rgba(80,84,96,0.96);
+    color: #f2f3f6;
+}
+.atolye-mac-session .popup-menu-item {
+    padding: 7px 11px;
+    margin: 0 0 3px 0;
+    spacing: 11px;
+    border-radius: 8px;
+    background-color: transparent;
+    color: #f2f3f6;
+    font-weight: 400;
+}
+.atolye-mac-session .popup-menu-item:hover,
+.atolye-mac-session .popup-menu-item:focus,
+.atolye-mac-session .popup-menu-item:selected,
+.atolye-mac-session .popup-menu-item:active {
+    background-color: rgba(255,255,255,0.12);
+    color: #ffffff;
+    box-shadow: none;
+}
+.atolye-mac-session .popup-menu-icon { icon-size: 18px; }
+.atolye-mac-session .popup-menu-item:hover .popup-menu-icon,
+.atolye-mac-session .popup-menu-item:focus .popup-menu-icon,
+.atolye-mac-session .popup-menu-item:selected .popup-menu-icon {
+    icon-shadow: 0 0 6px rgba(190,235,240,0.65);
+}
+.atolye-mac-session .popup-separator-menu-item {
+    padding: 7px 10px;
+    margin: 0;
+    background-color: transparent;
+}
+.atolye-mac-session .popup-separator-menu-item .popup-separator-menu-item-separator {
+    height: 1px;
+    background-color: rgba(255,255,255,0.18);
+}
+
+/* Tarih ve saat: takvim açıkken vurgulanır */
+#panel.atolye-mac-bar .panel-button.clock-display:active .clock,
+#panel.atolye-mac-bar .panel-button.clock-display:checked .clock {
+    border-radius: 7px;
+    background-color: rgba(255,255,255,0.13) !important;
+}
+
+/* Takvim ve bildirimler: buzlu cam. Bulanıklığı frost.js çizer, burada yalnızca renk vardır. */
+.popup-menu-content.atolye-mac-calendar {
+    border: 1px solid rgba(255,255,255,0.20);
+    border-radius: 24px;
+    background-color: rgba(44,48,60,0.50);
+    box-shadow: 0 8px 24px rgba(0,0,0,0.30);
+    color: #ffffff;
+}
+.atolye-mac-calendar .message-list { border-color: rgba(255,255,255,0.14); }
+.atolye-mac-calendar .message-list-placeholder { color: rgba(255,255,255,0.55); font-weight: bold; }
+.atolye-mac-calendar .message-list-placeholder > StIcon { color: rgba(20,20,26,0.55); }
+.atolye-mac-calendar .calendar,
+.atolye-mac-calendar .calendar:hover,
+.atolye-mac-calendar .calendar:focus,
+.atolye-mac-calendar .datemenu-today-button,
+.atolye-mac-calendar .datemenu-today-button:insensitive { background-color: transparent; }
+.atolye-mac-calendar .datemenu-today-button .day-label { color: rgba(255,255,255,0.70); }
+.atolye-mac-calendar .datemenu-today-button .date-label { color: #ffffff; }
+.atolye-mac-calendar .datemenu-today-button:hover,
+.atolye-mac-calendar .datemenu-today-button:focus { background-color: rgba(255,255,255,0.10); }
+.atolye-mac-calendar .calendar .calendar-day-heading,
+.atolye-mac-calendar .calendar .calendar-month-header .calendar-month-label,
+.atolye-mac-calendar .calendar .calendar-month-header .pager-button,
+.atolye-mac-calendar .calendar .calendar-day { background-color: transparent; }
+.atolye-mac-calendar .calendar .calendar-day-heading { color: rgba(255,255,255,0.60); }
+.atolye-mac-calendar .calendar .calendar-day.calendar-weekend,
+.atolye-mac-calendar .calendar .calendar-day.calendar-other-month { color: rgba(255,255,255,0.55); }
+.atolye-mac-calendar .calendar .calendar-month-header .pager-button:hover,
+.atolye-mac-calendar .calendar .calendar-month-header .pager-button:focus,
+.atolye-mac-calendar .calendar .calendar-day:hover,
+.atolye-mac-calendar .calendar .calendar-day:focus { background-color: rgba(255,255,255,0.14); }
+.atolye-mac-calendar .calendar .calendar-day:active,
+.atolye-mac-calendar .calendar .calendar-day:selected { background-color: rgba(255,255,255,0.22); }
+.atolye-mac-calendar .calendar .calendar-day.calendar-today,
+.atolye-mac-calendar .calendar .calendar-day.calendar-today:selected { background-color: -st-accent-color; color: #ffffff !important; }
+.atolye-mac-calendar .message,
+.atolye-mac-calendar .events-button,
+.atolye-mac-calendar .events-button:insensitive,
+.atolye-mac-calendar .world-clocks-button,
+.atolye-mac-calendar .weather-button {
+    border: 1px solid rgba(255,255,255,0.14);
+    background-color: rgba(255,255,255,0.08);
+    color: #ffffff;
+}
+.atolye-mac-calendar .message:hover,
+.atolye-mac-calendar .message:focus,
+.atolye-mac-calendar .events-button:hover,
+.atolye-mac-calendar .events-button:focus,
+.atolye-mac-calendar .world-clocks-button:hover,
+.atolye-mac-calendar .world-clocks-button:focus,
+.atolye-mac-calendar .weather-button:hover,
+.atolye-mac-calendar .weather-button:focus { background-color: rgba(255,255,255,0.14); }
+.atolye-mac-calendar .events-button .events-box .events-title { color: #ffffff; }
+.atolye-mac-calendar .events-button .events-box .events-list .event-placeholder,
+.atolye-mac-calendar .weather-button .weather-box .weather-header-box .weather-header { color: rgba(255,255,255,0.65); }
+.atolye-mac-calendar .weather-button .weather-box .weather-header-box .weather-header.no-location { color: #ffffff; }
+.atolye-mac-calendar .message-list-clear-button { background-color: rgba(255,255,255,0.12); color: #ffffff; }
+.atolye-mac-calendar .message-list-clear-button:insensitive { background-color: rgba(255,255,255,0.08); color: rgba(255,255,255,0.45); }
+.atolye-mac-calendar .message-list-clear-button:hover,
+.atolye-mac-calendar .message-list-clear-button:focus { background-color: rgba(255,255,255,0.20); }
+
 /* Klasör simgesinin menüsü: Dosyalar uygulamasının kenar çubuğu gibi */
 .popup-menu-content.atolye-mac-places {
     min-width: 190px;

@@ -373,7 +373,7 @@ COMPONENT_PAGES = (
             switch(PANEL, "multi-monitors", "Tüm ekranlarda göster"),
         )),
         Group("Başlat Menüsü", (
-            switch(START_SCHEMA, "show-recent", "Son belgeleri göster"),
+            switch(START_SCHEMA, "show-recent", "Aramada son belgeleri göster"),
             switch(PANEL, "hide-overview-on-startup", "Oturum açılınca masaüstünü göster",
                    "Kapalıysa Etkinlikler görünümü açılır"),
         ), switch=(
@@ -393,12 +393,15 @@ COMPONENT_PAGES = (
             switch(IFACE, "show-battery-percentage", "Pil yüzdesini göster"),
             switch(MAC_SCHEMA, "show-search", "Spotlight (Arama)"),
             switch(MAC_SCHEMA, "show-control-center", "Denetim Merkezi"),
+            switch(MAC_SCHEMA, "show-shutdown", "Güç düğmesi",
+                   "Kapalıyken Denetim Merkezi'nde durur"),
             Item("order", MAC_SCHEMA, "status-order", "Sağdaki simgelerin sırası",
                  "Soldan sağa", choices=(
                      ("battery", "Pil"),
                      ("wifi", "Wi-Fi"),
                      ("search", "Spotlight (Arama)"),
                      ("control-center", "Denetim Merkezi"),
+                     ("shutdown", "Güç düğmesi"),
                      ("clock", "Tarih ve saat"),
                  )),
         ), switch=(MAC, "Mac üst çubuğunu kullan",

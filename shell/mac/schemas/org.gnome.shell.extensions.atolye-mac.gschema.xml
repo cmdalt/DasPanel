@@ -222,7 +222,7 @@
       <summary>Tek panelde kullanıcı, arama, ayarlar ve kapatmanın yeri</summary>
     </key>
     <key name="status-order" type="as">
-      <default>['battery', 'wifi', 'search', 'clock', 'control-center']</default>
+      <default>['battery', 'wifi', 'search', 'clock', 'control-center', 'shutdown']</default>
       <summary>Sağdaki öğelerin soldan sağa sırası</summary>
     </key>
     <key name="group-order" type="as">

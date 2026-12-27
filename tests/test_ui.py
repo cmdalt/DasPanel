@@ -318,7 +318,7 @@ class Ui(unittest.TestCase):
                          and b.get_tooltip_text() == "Pil: Aşağı taşı")
         move_down.emit("clicked")
         self.assertEqual(mac.get_strv("status-order"),
-                         ["wifi", "battery", "search", "clock", "control-center"])
+                         ["wifi", "battery", "search", "clock", "control-center", "shutdown"])
         mac.reset("status-order")
         spacing_row = rows.build(self.item("icon-spacing", catalog.TOPBAR_SCHEMA))
         spacing_row.set_value(18)

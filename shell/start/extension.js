@@ -20,14 +20,23 @@ import {ensureActorVisibleInScrollView} from 'resource:///org/gnome/shell/misc/a
 
 import {GuardedExtension} from './guard.js';
 
-const COLUMNS = 4;
+// Izgara dock'un genişliğine uyar: sütun sayısı bu hedefe göre seçilir, kareler kalan yeri doldurur.
+const TILE_TARGET = 105;
+const TILE_SPACING = 8;
+const MIN_COLUMNS = 4;
+const MAX_COLUMNS = 10;
+const ICON_RATIO = 0.6;
+const MAX_ICON = 96;
+// Dock dikeyse ya da üst çubukla birleşikse kullanılan menü genişliği; çok kısa dock'ta alt sınır
+const DEFAULT_WIDTH = 530;
+const MIN_WIDTH = 380;
+// stylesheet.css'teki yan boşluklar (2 x 22) ve kenar çizgisi (2 x 1)
+const SIDE_SPACE = 46;
 const MAX_RESULTS = 12;
 const MAX_ROWS = 3;
 const MAX_DOCUMENTS = 4;
-// stylesheet.css'teki yükseklikler; sayfa değişince menünün boyu oynamasın diye burada da gerekir.
-const ROW_HEIGHT = 104;
-const DOCUMENT_HEIGHT = 38;
-const DOCUMENTS_TITLE_HEIGHT = 44;
+// Uygulama listesi ve arama sonuçları en az bu kadar yer kaplar.
+const LIST_HEIGHT = 320;
 // Menünün listeler dışında kalan bölümü: başlık ve boşluklar; alt satır varsa o da
 const CHROME_HEIGHT = 104;
 const BOTTOM_HEIGHT = 58;
@@ -150,7 +159,6 @@ class StartMenu {
         this._recent = recent;
         this._appSystem = Shell.AppSystem.get_default();
         this._results = [];
-        this._shownDocuments = [];
         this._pinnedTiles = [];
         this._pinnedRowsActors = [];
         this._drag = null;
@@ -205,8 +213,9 @@ class StartMenu {
         this._field.set_text('');
         this._field.clutter_text.connectObject('text-changed', () => this._onSearchChanged(),
             'activate', () => this._results[0]?.(), this);
+        this._fitToDock(area.width / scale, scale);
         this._showPage('pinned');
-        this._reloadDocuments();
+        this._recent.load();
         const anchor = this._topBarButton(fromSearch);
         this._anchor = anchor;
         // Dock gizliyse menü konumunu hesaplamadan önce yerine gelmeli.
@@ -215,12 +224,12 @@ class StartMenu {
         this.menu._boxPointer.updateArrowSide(anchor && !this._panel.isMerged
             ? St.Side.TOP : this._panel.geom.position);
         this.menu.open(BoxPointer.PopupAnimation.FULL);
-        // Yatay dock içeriği kadar uzunsa menü düğmeye değil, dock'un ortasına hizalanır.
+        // Yatay dock'ta menü düğmeye değil, dock'un ortasına hizalanır.
         if (anchor) {
             this.menu.setSourceAlignment(anchor === search ? 0.5 : 0.5);
             this.menu._boxPointer.setPosition(anchor, anchor === search ? 0.5 : 0);
             anchor.add_style_pseudo_class('active');
-        } else if (this._panel.geom.dynamic && !this._panel.geom.vertical) {
+        } else if (this._isDock) {
             this.menu.setSourceAlignment(0.5);
             this.menu._boxPointer.setPosition(this._panel, 0.5);
         } else {
@@ -229,6 +238,24 @@ class StartMenu {
             this.menu._boxPointer.setPosition(this.button.mapped ? this.button : this._panel, 0);
         }
         (this._field.mapped ? this._field : this.menu.actor).grab_key_focus();
+    }
+
+    // Ekranın kenarına yapışık, tam boy ya da üst çubukla birleşik panel dock sayılmaz.
+    get _isDock() {
+        const {geom, isMerged} = this._panel;
+        return geom.dockMode && !geom.vertical && !isMerged;
+    }
+
+    // Menüyü dock'un genişliğine getirir; sütun sayısı ve simge boyu buna göre belirlenir.
+    _fitToDock(available, scale) {
+        const wanted = this._isDock ? this._panel.width / scale : DEFAULT_WIDTH;
+        const width = Math.floor(Math.min(Math.max(wanted, MIN_WIDTH), available)) - SIDE_SPACE;
+        this._columns = Math.max(MIN_COLUMNS,
+            Math.min(MAX_COLUMNS, Math.round(width / TILE_TARGET)));
+        this._tileSize = Math.floor((width + TILE_SPACING) / this._columns) - TILE_SPACING;
+        this._rowHeight = this._tileSize + TILE_SPACING;
+        this._iconSize = Math.min(MAX_ICON, Math.round(this._tileSize * ICON_RATIO));
+        this._root.set_style(`width: ${width}px;`);
     }
 
     // Aramaya basılınca; menü zaten açıksa yazmaya devam edilir.
@@ -344,6 +371,7 @@ class StartMenu {
     _build() {
         const root = vertical({style_class: 'baslat-root'});
         this.menu.box.add_child(root);
+        this._root = root;
 
         this._entry = new St.Entry({
             style_class: 'search-entry baslat-search',
@@ -376,8 +404,6 @@ class StartMenu {
             child: this._content,
         });
         root.add_child(this._scroll);
-        this._documents = vertical({style_class: 'baslat-documents'});
-        root.add_child(this._documents);
         root.add_child(this._buildBottom());
 
         // Bir kutucuk odaktayken yazmaya başlanırsa harf aramaya gider. Arama kapatılmış
@@ -476,7 +502,6 @@ class StartMenu {
             this._title.text = 'Sabitlenmiş Uygulamalar';
             this._switch.label = 'Tümü ›';
             this._fillPinned();
-            this._fillDocuments();
         } else {
             this._title.text = 'Tüm Uygulamalar';
             this._switch.label = '‹ Geri';
@@ -485,38 +510,13 @@ class StartMenu {
         this._resize();
     }
 
-    // Uygulama listesi ve arama, sabitlenenlerle son belgelerin toplam yerini kaplar.
     _resize() {
-        const documents = this._shownDocuments.length
-            ? DOCUMENTS_TITLE_HEIGHT + DOCUMENT_HEIGHT * this._shownDocuments.length : 0;
-        const fitting = Math.floor((this._room - documents) / ROW_HEIGHT);
+        const fitting = Math.floor(this._room / this._rowHeight);
         const rows = Math.max(1, Math.min(this._pinnedRows, MAX_ROWS, fitting));
         const pinned = this._page === 'pinned' && !this._searching;
-        this._documents.visible = pinned && documents > 0;
-        const height = pinned ? rows * ROW_HEIGHT
-            : Math.max(rows * ROW_HEIGHT + documents, Math.min(2 * ROW_HEIGHT, this._room));
+        const height = pinned ? rows * this._rowHeight
+            : Math.max(rows * this._rowHeight, Math.min(LIST_HEIGHT, this._room));
         this._scroll.set_style(`height: ${height}px;`);
-    }
-
-    _fillDocuments() {
-        this._documents.destroy_all_children();
-        this._shownDocuments = this._settings.get_boolean('show-recent')
-            ? this._recent.items.slice(0, MAX_DOCUMENTS) : [];
-        if (!this._shownDocuments.length)
-            return;
-        this._documents.add_child(new St.Label({
-            text: 'Son Belgeler', style_class: 'baslat-documents-title',
-        }));
-        for (const item of this._shownDocuments)
-            this._documents.add_child(this._documentButton(item));
-    }
-
-    _documentButton(item) {
-        const icon = new St.Icon({gicon: item.icon, icon_size: 24});
-        const button = this._button('baslat-item baslat-document', this._itemBox(icon, item.name));
-        button.accessible_name = item.name;
-        button.connect('clicked', () => this._openDocument(item));
-        return button;
     }
 
     _openDocument({uri, name}) {
@@ -531,16 +531,6 @@ class StartMenu {
             });
     }
 
-    async _reloadDocuments() {
-        const shown = this._shownDocuments.map(({uri}) => uri).join();
-        await this._recent.load();
-        if (this._destroyed || this._page !== 'pinned' || this._searching ||
-            shown === this._recent.items.slice(0, MAX_DOCUMENTS).map(({uri}) => uri).join())
-            return;
-        this._fillDocuments();
-        this._resize();
-    }
-
     _fillPinned() {
         const ids = this._settings.get_strv('pinned-apps');
         const pinned = ids.map(id => this._appSystem.lookup_app(id)).filter(app => app);
@@ -548,7 +538,7 @@ class StartMenu {
             this._addGrid(pinned);
         else
             this._addEmpty('Bir uygulamaya sağ tıklayıp Başlat’a sabitleyebilirsin.');
-        this._pinnedRows = Math.ceil(pinned.length / COLUMNS);
+        this._pinnedRows = Math.ceil(pinned.length / this._columns);
     }
 
     _fillAll() {
@@ -610,28 +600,25 @@ class StartMenu {
         this._content.add_child(new St.Label({text, style_class: 'baslat-empty', x_expand: true}));
     }
 
-    _tileBox(app) {
-        const box = vertical({style_class: 'baslat-tile-box'});
-        const icon = app.create_icon_texture(52);
-        icon.x_align = Clutter.ActorAlign.CENTER;
-        box.add_child(icon);
-        const label = new St.Label({
-            text: app.get_name(),
-            style_class: 'baslat-tile-label',
+    _tileIcon(app) {
+        const icon = app.create_icon_texture(this._iconSize);
+        icon.set({
+            x_expand: true,
+            y_expand: true,
             x_align: Clutter.ActorAlign.CENTER,
+            y_align: Clutter.ActorAlign.CENTER,
         });
-        label.clutter_text.ellipsize = Pango.EllipsizeMode.END;
-        box.add_child(label);
-        return box;
+        return icon;
     }
 
     _addGrid(apps) {
         this._pinnedTiles = [];
         this._pinnedRowsActors = [];
-        for (let i = 0; i < apps.length; i += COLUMNS) {
+        for (let i = 0; i < apps.length; i += this._columns) {
             const row = new St.BoxLayout({style_class: 'baslat-row'});
-            for (const app of apps.slice(i, i + COLUMNS)) {
-                const button = this._appButton(app, 'baslat-tile', this._tileBox(app));
+            for (const app of apps.slice(i, i + this._columns)) {
+                const button = this._appButton(app, 'baslat-tile', this._tileIcon(app));
+                button.set_style(`width: ${this._tileSize}px; height: ${this._tileSize}px;`);
                 button.connect('button-press-event', (_actor, event) => {
                     if (event.get_button() === 1)
                         this._prepareDrag(button, app, event);
@@ -689,8 +676,8 @@ class StartMenu {
         drag.firstCenterX = (firstBox.x1 + firstBox.x2) / 2;
         drag.stepY = rows.length > 1 ? rows[1].get_allocation_box().y1 - firstRowBox.y1 : 0;
         drag.firstCenterY = (firstRowBox.y1 + firstRowBox.y2) / 2;
-        drag.originX = tileX - (drag.originalIndex % COLUMNS) * drag.stepX;
-        drag.originY = tileY - Math.floor(drag.originalIndex / COLUMNS) * drag.stepY +
+        drag.originX = tileX - (drag.originalIndex % this._columns) * drag.stepX;
+        drag.originY = tileY - Math.floor(drag.originalIndex / this._columns) * drag.stepY +
             this._scroll.vadjustment.value;
 
         tile.fake_release();
@@ -700,7 +687,7 @@ class StartMenu {
 
         const ghost = new St.Bin({
             style_class: 'baslat-tile baslat-drag-ghost',
-            child: this._tileBox(app),
+            child: this._tileIcon(app),
             reactive: false,
             width: tileW,
             height: tileH,
@@ -803,9 +790,9 @@ class StartMenu {
         const row = drag.stepY > 0
             ? Math.max(0, Math.min(rows.length - 1, Math.round((ly - drag.firstCenterY) / drag.stepY)))
             : 0;
-        const col = Math.max(0, Math.min(COLUMNS - 1,
+        const col = Math.max(0, Math.min(this._columns - 1,
             Math.round((rx - drag.firstCenterX) / drag.stepX)));
-        const target = Math.min(row * COLUMNS + col, this._pinnedTiles.length - 1);
+        const target = Math.min(row * this._columns + col, this._pinnedTiles.length - 1);
         if (target === drag.currentIndex)
             return;
         const [moved] = this._pinnedTiles.splice(drag.currentIndex, 1);
@@ -820,12 +807,12 @@ class StartMenu {
             for (let i = 0; i < this._pinnedRowsActors.length; i++) {
                 const children = this._pinnedRowsActors[i].get_children();
                 for (let j = 0; j < children.length; j++)
-                    oldIndex.set(children[j], i * COLUMNS + j);
+                    oldIndex.set(children[j], i * this._columns + j);
             }
         }
         this._pinnedTiles.forEach(({button}, index) => {
-            const targetRow = this._pinnedRowsActors[Math.floor(index / COLUMNS)];
-            const col = index % COLUMNS;
+            const targetRow = this._pinnedRowsActors[Math.floor(index / this._columns)];
+            const col = index % this._columns;
             if (button.get_parent() !== targetRow) {
                 button.get_parent()?.remove_child(button);
                 targetRow.insert_child_at_index(button, col);
@@ -837,8 +824,8 @@ class StartMenu {
             const prev = oldIndex.get(button);
             if (prev === undefined || prev === index)
                 return;
-            const dx = ((prev % COLUMNS) - (index % COLUMNS)) * this._drag.stepX;
-            const dy = (Math.floor(prev / COLUMNS) - Math.floor(index / COLUMNS)) * this._drag.stepY;
+            const dx = ((prev % this._columns) - (index % this._columns)) * this._drag.stepX;
+            const dy = (Math.floor(prev / this._columns) - Math.floor(index / this._columns)) * this._drag.stepY;
             button.remove_transition('translation-x');
             button.remove_transition('translation-y');
             button.translation_x += dx;
@@ -866,8 +853,8 @@ class StartMenu {
         }
 
         const {ghost, tile} = drag;
-        const destX = drag.originX + (drag.currentIndex % COLUMNS) * drag.stepX;
-        const destY = drag.originY + Math.floor(drag.currentIndex / COLUMNS) * drag.stepY -
+        const destX = drag.originX + (drag.currentIndex % this._columns) * drag.stepX;
+        const destY = drag.originY + Math.floor(drag.currentIndex / this._columns) * drag.stepY -
             this._scroll.vadjustment.value;
         this._settling = {ghost, tile};
         ghost.ease({

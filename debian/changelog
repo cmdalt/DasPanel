@@ -1,3 +1,29 @@
+atolye (0.16.40) unstable; urgency=medium
+
+  * Give the top bar and the calendar a frosted glass look: the wallpaper and
+    the open windows show through blurred
+
+ -- Atolye Developers <atolye@localhost>  Sun, 27 Dec 2026 09:57:43 +0100
+
+atolye (0.16.39) unstable; urgency=medium
+
+  * Restyle the power menu with icons and a dark translucent background
+
+ -- Atolye Developers <atolye@localhost>  Sun, 27 Dec 2026 09:35:50 +0100
+
+atolye (0.16.38) unstable; urgency=medium
+
+  * Move the power button from the quick settings onto the top bar
+
+ -- Atolye Developers <atolye@localhost>  Sun, 27 Dec 2026 09:28:52 +0100
+
+atolye (0.16.37) unstable; urgency=medium
+
+  * Make the start menu as wide as the dock, with an icon-only grid and no
+    recent documents
+
+ -- Atolye Developers <atolye@localhost>  Sun, 27 Dec 2026 09:16:56 +0100
+
 atolye (0.16.36) unstable; urgency=medium
 
   * Remove the highlight behind top bar buttons

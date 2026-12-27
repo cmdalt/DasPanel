@@ -7,7 +7,7 @@
     </key>
     <key name="show-recent" type="b">
       <default>true</default>
-      <summary>Son kullanılan belgeler menüde görünsün</summary>
+      <summary>Son kullanılan belgeler arama sonuçlarında görünsün</summary>
     </key>
   </schema>
 </schemalist>

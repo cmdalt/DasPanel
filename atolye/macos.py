@@ -128,9 +128,9 @@ def apply_preset(monitor_count=1):
     _set(MAC, "bar-opacity", lambda s, k: s.set_double(k, 0.36))
     _set(MAC, "clock-in-status", lambda s, k: s.set_boolean(k, True))
     _set(MAC, "status-order", lambda s, k: s.set_strv(
-        k, ["battery", "wifi", "search", "control-center", "clock"]))
+        k, ["battery", "wifi", "search", "control-center", "shutdown", "clock"]))
     for key in ("show-start", "show-phone", "show-timex", "show-github", "show-clock", "show-wifi", "show-battery",
-                "show-search", "show-control-center", "show-dock-extras",
+                "show-search", "show-control-center", "show-shutdown", "show-dock-extras",
                 "show-widgets", "show-widget-calendar", "show-widget-clock", "show-widget-photo",
                 "show-widget-weather", "show-widget-radio", "show-widget-timer"):
         _set(MAC, key, lambda s, k: s.set_boolean(k, True))

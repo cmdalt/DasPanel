@@ -237,6 +237,8 @@ class ShellBuild(unittest.TestCase):
         self.assertTrue((mac_dir / "phone-menu.js").is_file())
         self.assertTrue((mac_dir / "phone-notifications.js").is_file())
         self.assertTrue((mac_dir / "icons" / "atolye-mac-phone-symbolic.svg").is_file())
+        for name in ("sleep", "restart", "shutdown", "logout", "switch-user"):
+            self.assertTrue((mac_dir / "icons" / f"atolye-session-{name}.svg").is_file())
         widgets_src = (mac_dir / "widgets.js").read_text(encoding="utf-8")
         self.assertIn("global.display.connectObject(\n            'workareas-changed'", widgets_src)
         self.assertIn("global.display.disconnectObject(this);", widgets_src)
@@ -438,7 +440,7 @@ class ShellBuild(unittest.TestCase):
                           "widget-photo-x", "widget-photo-y"):
                 self.assertEqual(mac.get_int(coord), -1)
             self.assertEqual(mac.get_strv("status-order"),
-                             ["battery", "wifi", "search", "control-center", "clock"])
+                             ["battery", "wifi", "search", "control-center", "shutdown", "clock"])
             self.assertIsNone(macos.find_widget_photo("../secret.png"))
             self.assertIsNone(macos.find_widget_photo(""))
             src = Path(home) / "photo.png"
