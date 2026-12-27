@@ -320,6 +320,21 @@ class ShellBuild(unittest.TestCase):
                 W.parseForecast({current: {temperature_2m: 5, weather_code: 3, is_day: 1},
                     daily: {time: ['2026-12-25', '2026-12-26'], weather_code: [3, 61],
                         temperature_2m_max: [7, null], temperature_2m_min: [1, 2]}}).days.length,
+                (() => {
+                    const time = [], weather_code = [];
+                    for (const date of ['2026-12-27', '2026-12-28']) {
+                        for (let h = 0; h < 24; h++) {
+                            time.push(`${date}T${String(h).padStart(2, '0')}:00`);
+                            weather_code.push(date === '2026-12-27' && h >= 19 ? 61 : 2);
+                        }
+                    }
+                    const f = W.parseForecast({
+                        current: {time: '2026-12-27T15:45', temperature_2m: 7, weather_code: 2, is_day: 1},
+                        hourly: {time, weather_code},
+                        daily: {time: ['2026-12-27'], weather_code: [61],
+                            temperature_2m_max: [8], temperature_2m_min: [5]}});
+                    return [f.outlook, f.days[0].code, f.days[0].nightCode];
+                })(),
             ]));
         """ % module
         with tempfile.TemporaryDirectory() as folder:
@@ -331,7 +346,8 @@ class ShellBuild(unittest.TestCase):
         self.assertEqual(done.returncode, 0, done.stderr)
         self.assertEqual(json.loads(done.stdout), [
             "İstanbul", "Düzce", None, None, "SW1A", "1012", "10115",
-            "weather-clear-night-symbolic", "Yağmurlu", 1])
+            "moon", "Yağmurlu", 1,
+            ["Akşam yağmur bekleniyor", 2, 61]])
 
     @unittest.skipUnless(shutil.which("gjs"), "gjs yok")
     def test_timer_survives_the_session(self):

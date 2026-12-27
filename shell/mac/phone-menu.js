@@ -23,6 +23,8 @@ const FOLDERS = [
 ];
 
 let actionSource = null;
+// Birden çok telefon varken en son açılan grup; menü yeniden açılınca açık gelir.
+let openedPhone = null;
 
 function notifyPhone(icon, title, body, actions = []) {
     if (!actionSource) {
@@ -90,19 +92,41 @@ export function fillPhoneMenu(menu, phones, notifications, openFiles,
         menu.addMenuItem(messageItem('Telefon bulunamadı',
             'Telefonda kablosuz hata ayıklamayı açın; ikisi de aynı ağda olmalı.'));
     }
-    names.forEach((phone, index) => {
-        const title = phones.label(phone) ||
-            (names.length > 1 ? `Telefon (${phone.split('-')[1] ?? phone})` : null);
-        if (index)
-            menu.addMenuItem(new PopupMenu.PopupSeparatorMenuItem());
-        if (title)
-            menu.addMenuItem(messageItem(title));
+    // Tek telefonun seçenekleri doğrudan görünür. Birden çok telefonda her biri kendi başlığının
+    // altında durur ve aynı anda yalnızca biri açıktır; menü ekrana sığar.
+    const grouped = names.length > 1;
+    const groups = new Map();
+    for (const phone of names) {
+        const label = phones.label(phone);
+        const section = new PopupMenu.PopupMenuSection();
         for (const create of ACTIONS) {
             const item = create({phone, phones, notifications, openFiles, icon: notifyIcon, openUri: launchUri});
             if (item)
-                menu.addMenuItem(item);
+                section.addMenuItem(item);
         }
-    });
+        if (grouped) {
+            section.actor.add_style_class_name('atolye-phone-group');
+            const [header, show] = toggleItem(label || `Telefon (${phone.split('-')[1] ?? phone})`,
+                notifyIcon, visible => {
+                    section.actor.visible = visible;
+                    if (visible) {
+                        for (const [other, showOther] of groups) {
+                            if (other !== phone)
+                                showOther(false);
+                        }
+                        openedPhone = phone;
+                    } else if (openedPhone === phone) {
+                        openedPhone = null;
+                    }
+                }, phone === openedPhone);
+            header.label.add_style_class_name('atolye-form-title');
+            groups.set(phone, show);
+            menu.addMenuItem(header);
+        } else if (label) {
+            menu.addMenuItem(messageItem(label));
+        }
+        menu.addMenuItem(section);
+    }
     menu.addMenuItem(new PopupMenu.PopupSeparatorMenuItem());
     // Bağlantı koparsa telefonda yazan adres buraya girilir; "adb connect" ile aynı işi yapar.
     const connect = entryItem({

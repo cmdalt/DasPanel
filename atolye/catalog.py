@@ -9,6 +9,7 @@ from dataclasses import dataclass
 
 from .components import GESTURES, MAC, PANEL as PANEL_COMPONENT, START, \
     TERMINAL, TOPBAR, USER_SCHEMA
+from .settings import LEFT_KEYS
 
 IFACE = "org.gnome.desktop.interface"
 WM = "org.gnome.desktop.wm.preferences"
@@ -27,10 +28,15 @@ TERMINAL_SCHEMA = TERMINAL.schema
 GNOME_TERMINAL = "org.gnome.Terminal.Legacy.Settings"
 USER = USER_SCHEMA
 
+# Sol Ctrl, Alt ve Super tuşlarını değiştiren, listede sunulmayan xkb seçenekleri
+LEFT_CONFLICTS = ("altwin:swap_alt_win", "altwin:ctrl_alt_win", "altwin:ctrl_win",
+                  "altwin:alt_win", "altwin:meta_win", "altwin:left_meta_win",
+                  "altwin:hyper_win", "ctrl:lctrl_meta")
+
 
 @dataclass(frozen=True)
 class Item:
-    kind: str  # switch, choice, spin, font, theme, accent, buttons, caps, xkb, wallpaper,
+    kind: str  # switch, choice, spin, font, theme, accent, buttons, caps, xkb, xkb-switch, wallpaper,
     # text, photo, monitor-choice, monitor-spin, app-gap, order, stations
     schema: str
     key: str
@@ -305,6 +311,11 @@ PAGES = (
     Page("input", "Input", "input-keyboard-symbolic", (
         Group("Klavye", (
             Item("caps", INPUT, "xkb-options", "Caps Lock tuşu"),
+            # "Sol taraf" ile aynı seçenekleri yönetir; biri değişince diğeri de güncellenir.
+            Item("xkb-switch", INPUT, "xkb-options", "Sol Ctrl ↔ Sol Alt",
+                 "Sol Ctrl ve sol Alt tuşlarının yerini değiştirir",
+                 choices=(("ctrl:swap_lalt_lctl", "Açık"),),
+                 replaces=tuple(o for o in LEFT_KEYS if o) + LEFT_CONFLICTS),
         )),
         Group("Mac klavyesi", (
             Item("xkb", INPUT, "xkb-options", "Sol taraf", choices=(
@@ -313,9 +324,7 @@ PAGES = (
                 ("altwin:swap_lalt_lwin", "⌘ Cmd ↔ ⌥ Option"),
                 ("ctrl:swap_lalt_lctl", "⌥ Option ↔ ⌃ Ctrl"),
                 ("ctrl:swap_lalt_lctl_lwin", "Üçünü kaydır"),
-            ), replaces=("altwin:swap_alt_win", "altwin:ctrl_alt_win", "altwin:ctrl_win",
-                         "altwin:alt_win", "altwin:meta_win", "altwin:left_meta_win",
-                         "altwin:hyper_win", "ctrl:lctrl_meta")),
+            ), replaces=LEFT_CONFLICTS),
             Item("xkb", INPUT, "xkb-options", "Sağ ⌘ Cmd", choices=(
                 ("", "Varsayılan (Super)"),
                 ("altwin:ctrl_rwin", "Ctrl"),

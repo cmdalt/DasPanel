@@ -1,3 +1,23 @@
+atolye (0.16.43) unstable; urgency=medium
+
+  * Group the phone menu by device when several phones are connected; one
+    group is open at a time
+
+ -- Atolye Developers <atolye@localhost>  Sun, 27 Dec 2026 18:32:51 +0100
+
+atolye (0.16.42) unstable; urgency=medium
+
+  * Restyle the weather widget with a blue gradient, colour icons and a day
+    list
+
+ -- Atolye Developers <atolye@localhost>  Sun, 27 Dec 2026 15:43:45 +0100
+
+atolye (0.16.41) unstable; urgency=medium
+
+  * Add a switch that swaps left Ctrl and left Alt
+
+ -- Atolye Developers <atolye@localhost>  Sun, 27 Dec 2026 12:20:15 +0100
+
 atolye (0.16.40) unstable; urgency=medium
 
   * Give the top bar and the calendar a frosted glass look: the wallpaper and

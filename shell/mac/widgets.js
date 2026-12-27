@@ -7,6 +7,7 @@ import Clutter from 'gi://Clutter';
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 import Meta from 'gi://Meta';
+import Pango from 'gi://Pango';
 import Shell from 'gi://Shell';
 import St from 'gi://St';
 
@@ -32,6 +33,7 @@ const MAX_WEATHER_WIDTH = 640;
 const WEATHER_REFRESH = 30 * 60; // sn
 const WEATHER_RETRY = 5 * 60; // sn
 const WEATHER_SETTLE = 500; // ms; ülke ve posta kodu art arda değişince tek istek yapılır
+const WEATHER_ICONS = Gio.File.new_for_uri(import.meta.url).get_parent().get_child('icons');
 const RADIO_WIDTH = 330;
 const RADIO_HEIGHT = 158;
 const MIN_RADIO_WIDTH = 260;
@@ -1376,84 +1378,109 @@ export class DesktopWidgets {
             ? this._interaction.newW : this._weatherWidth());
     }
 
+    _weatherIcon(name, size, params = {}) {
+        const icon = new St.Icon({
+            gicon: new Gio.FileIcon({file: WEATHER_ICONS.get_child(`atolye-weather-${name}.svg`)}),
+            ...params,
+        });
+        this._weatherIcons.push([icon, size]);
+        return icon;
+    }
+
     _fillWeatherMessage() {
         const hasCode = this._settings.get_string('weather-postal-code').trim() !== '';
         const text = !hasCode ? 'Posta kodunu girmek için tıklayın'
             : this._weatherError || 'Yükleniyor…';
-        this._weatherBody.add_child(
-            this._weatherLabel('HAVA DURUMU', 'atolye-widget-weather-place', 10));
-        this._weatherBody.add_child(this._weatherLabel(text, 'atolye-widget-weather-text', 11, {
+        const box = new St.BoxLayout({
+            orientation: Clutter.Orientation.VERTICAL,
             x_expand: true,
             y_expand: true,
-            x_align: Clutter.ActorAlign.CENTER,
             y_align: Clutter.ActorAlign.CENTER,
-        }));
+        });
+        const centered = {x_align: Clutter.ActorAlign.CENTER};
+        box.add_child(this._weatherIcon('sun-cloud', 52, centered));
+        box.add_child(this._weatherLabel(text, 'atolye-widget-weather-text', 12, centered));
+        this._weatherBody.add_child(box);
     }
 
     _fillWeather(data) {
+        const body = new St.BoxLayout({x_expand: true, y_expand: true});
+        this._weatherStyles.push([body, r => `spacing: ${Math.round(14 * r)}px;`]);
+        body.add_child(this._weatherNow(data));
+        body.add_child(this._weatherDays(data));
+        this._weatherBody.add_child(body);
+    }
+
+    /** Sol taraf: büyük simge, sıcaklık, açıklama ve yer */
+    _weatherNow(data) {
         const now = describe(data.code, data.isDay);
-        const header = new St.BoxLayout({x_expand: true});
-        const info = new St.BoxLayout({
-            orientation: Clutter.Orientation.VERTICAL,
-            x_expand: true,
-            y_align: Clutter.ActorAlign.CENTER,
-        });
-        // i → İ dönüşümü yalnızca Türkçe yer adlarında doğru
-        const turkish = this._settings.get_string('weather-country') === 'TR';
-        info.add_child(this._weatherLabel(
-            this._weatherPlace.name.toLocaleUpperCase(turkish ? 'tr' : 'en'), 'atolye-widget-weather-place', 10));
+        const left = new St.BoxLayout({orientation: Clutter.Orientation.VERTICAL, y_expand: true});
+        this._weatherStyles.push([left, r => `width: ${Math.round(118 * r)}px;`]);
+        left.add_child(this._weatherIcon(now.icon, 50, {x_align: Clutter.ActorAlign.END}));
+        left.add_child(this._weatherLabel(
+            `${Math.round(data.temperature)}°`, 'atolye-widget-weather-now', 25,
+            {y_expand: true, y_align: Clutter.ActorAlign.END}));
+
         const updated = new Date(this._weatherTime)
             .toLocaleTimeString('tr', {hour: '2-digit', minute: '2-digit'});
-        info.add_child(this._weatherLabel(
-            this._weatherError ? `${now.text} · ${updated} verisi` : now.text,
-            'atolye-widget-weather-text', 11));
-        header.add_child(info);
-        header.add_child(this._weatherLabel(
-            `${Math.round(data.temperature)}°`, 'atolye-widget-weather-now', 32,
-            {y_align: Clutter.ActorAlign.CENTER}));
-        this._weatherBody.add_child(header);
+        const text = this._weatherLabel(
+            this._weatherError ? `${now.text} · ${updated} verisi` : data.outlook ?? now.text,
+            'atolye-widget-weather-text', 11.5);
+        text.clutter_text.line_wrap = true;
+        text.clutter_text.ellipsize = Pango.EllipsizeMode.NONE;
+        left.add_child(text);
 
-        const count = Number(this._settings.get_string('weather-days'));
-        const row = new St.BoxLayout({
+        const place = new St.BoxLayout({style_class: 'atolye-widget-weather-place'});
+        this._weatherStyles.push([place,
+            r => `spacing: ${Math.round(3 * r)}px; margin-top: ${Math.round(3 * r)}px;`]);
+        place.add_child(this._weatherIcon('pin-symbolic', 11, {y_align: Clutter.ActorAlign.CENTER}));
+        place.add_child(this._weatherLabel(this._weatherPlace.name, '', 11));
+        left.add_child(place);
+        return left;
+    }
+
+    /** Sağ taraf: her gün bir satır; gündüz ve gece simgesi, en yüksek ve en düşük sıcaklık */
+    _weatherDays(data) {
+        const days = data.days.slice(0, Number(this._settings.get_string('weather-days')));
+        const list = new St.BoxLayout({
+            orientation: Clutter.Orientation.VERTICAL,
             x_expand: true,
             y_expand: true,
-            y_align: Clutter.ActorAlign.END,
         });
-        row.layout_manager.homogeneous = true;
+        const middle = {y_align: Clutter.ActorAlign.CENTER};
+        const fontSize = days.length > 4 ? 11 : 12.5;
+        const iconSize = days.length > 4 ? 17 : 23;
         const weekday = new Intl.DateTimeFormat('tr', {weekday: 'short'});
-        data.days.slice(0, count).forEach((day, i) => {
-            const sky = describe(day.code);
+        days.forEach((day, i) => {
             const [y, m, d] = day.date.split('-').map(Number);
-            const date = new Date(y, m - 1, d);
-            const weekend = [0, 6].includes(date.getDay());
-            const centered = {x_align: Clutter.ActorAlign.CENTER};
-            const column = new St.BoxLayout({
-                orientation: Clutter.Orientation.VERTICAL,
+            const name = weekday.format(new Date(y, m - 1, d));
+            const sky = describe(day.code);
+            const night = describe(day.nightCode, false);
+            if (i > 0)
+                list.add_child(new St.Widget({style_class: 'atolye-widget-weather-line', x_expand: true}));
+            const row = new St.BoxLayout({
                 x_expand: true,
-                accessible_name: `${weekday.format(date)}: ${sky.text}`,
+                y_expand: true,
+                accessible_name: `${name}: ${sky.text}, gece ${night.text}`,
             });
-            column.add_child(this._weatherLabel(
-                i === 0 ? 'Bugün' : weekday.format(date),
-                `atolye-widget-weather-day${weekend ? ' atolye-widget-cal-weekend' : ''}`,
-                10, centered));
-            const icon = new St.Icon({
-                icon_name: sky.icon,
-                style_class: `atolye-widget-weather-${sky.tone}`,
-                ...centered,
-            });
-            this._weatherIcons.push([icon, count === 3 ? 34 : 26]);
-            this._weatherStyles.push([icon, r => `margin: ${Math.round(5 * r)}px 0;`]);
-            column.add_child(icon);
-            const temps = new St.BoxLayout(centered);
-            this._weatherStyles.push([temps, r => `spacing: ${Math.round(4 * r)}px;`]);
-            temps.add_child(this._weatherLabel(
-                `${Math.round(day.max)}°`, 'atolye-widget-weather-max', 11));
-            temps.add_child(this._weatherLabel(
-                `${Math.round(day.min)}°`, 'atolye-widget-weather-min', 11));
-            column.add_child(temps);
-            row.add_child(column);
+            row.add_child(this._weatherLabel(
+                name, 'atolye-widget-weather-day', fontSize, {...middle, x_expand: true}));
+            const icons = new St.BoxLayout(middle);
+            this._weatherStyles.push([icons, r => `spacing: ${Math.round(5 * r)}px;`]);
+            icons.add_child(this._weatherIcon(sky.icon, iconSize));
+            icons.add_child(this._weatherIcon(night.icon, iconSize));
+            row.add_child(icons);
+            for (const [value, width] of [[day.max, 40], [day.min, 30]]) {
+                const label = new St.Label({
+                    text: `${Math.round(value)}°`, style_class: 'atolye-widget-weather-temp', ...middle,
+                });
+                this._weatherStyles.push([label, r =>
+                    `font-size: ${(fontSize * r).toFixed(1)}px; width: ${Math.round(width * r)}px;`]);
+                row.add_child(label);
+            }
+            list.add_child(row);
         });
-        this._weatherBody.add_child(row);
+        return list;
     }
 
     _weatherIsStale() {

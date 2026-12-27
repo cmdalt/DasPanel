@@ -46,43 +46,95 @@ export function turkishProvince(code) {
     return /^\d{5}$/.test(code) ? TR_PROVINCES[Number(code.slice(0, 2)) - 1] ?? null : null;
 }
 
-/** WMO hava kodunu simge, renk sınıfı ve Türkçe açıklamaya çevirir. */
+/** WMO hava kodunu simge adına (icons/atolye-weather-*.svg) ve Türkçe açıklamaya çevirir. */
 export function describe(code, isDay = true) {
-    const night = isDay ? '' : '-night';
-    const clear = isDay ? 'sun' : 'night';
+    const clear = isDay ? 'sun' : 'moon';
     if (code === 0)
-        return {icon: `weather-clear${night}-symbolic`, tone: clear, text: 'Açık'};
+        return {icon: clear, text: 'Açık'};
     if (code === 1)
-        return {icon: `weather-few-clouds${night}-symbolic`, tone: clear, text: 'Az bulutlu'};
+        return {icon: `${clear}-cloud`, text: 'Az bulutlu'};
     if (code === 2)
-        return {icon: `weather-few-clouds${night}-symbolic`, tone: clear, text: 'Parçalı bulutlu'};
+        return {icon: `${clear}-cloud`, text: 'Parçalı bulutlu'};
     if (code === 3)
-        return {icon: 'weather-overcast-symbolic', tone: 'cloud', text: 'Kapalı'};
+        return {icon: 'cloud', text: 'Kapalı'};
     if (code === 45 || code === 48)
-        return {icon: 'weather-fog-symbolic', tone: 'cloud', text: 'Sisli'};
+        return {icon: 'fog', text: 'Sisli'};
     if (code >= 51 && code <= 57)
-        return {icon: 'weather-showers-scattered-symbolic', tone: 'rain', text: 'Çisenti'};
+        return {icon: 'drizzle', text: 'Çisenti'};
     if (code >= 61 && code <= 67)
-        return {icon: 'weather-showers-symbolic', tone: 'rain', text: 'Yağmurlu'};
+        return {icon: 'rain', text: 'Yağmurlu'};
     if (code >= 71 && code <= 77)
-        return {icon: 'weather-snow-symbolic', tone: 'snow', text: 'Karlı'};
+        return {icon: 'snow', text: 'Karlı'};
     if (code >= 80 && code <= 82)
-        return {icon: 'weather-showers-symbolic', tone: 'rain', text: 'Sağanak'};
+        return {icon: 'rain', text: 'Sağanak'};
     if (code === 85 || code === 86)
-        return {icon: 'weather-snow-symbolic', tone: 'snow', text: 'Kar sağanağı'};
+        return {icon: 'snow', text: 'Kar sağanağı'};
     if (code >= 95)
-        return {icon: 'weather-storm-symbolic', tone: 'storm', text: 'Fırtına'};
-    return {icon: 'weather-overcast-symbolic', tone: 'cloud', text: ''};
+        return {icon: 'storm', text: 'Fırtına'};
+    return {icon: 'cloud', text: ''};
+}
+
+const isWet = code => code >= 51;
+
+/** Saatlik kodların özeti: en az üç saat yağış varsa yağış, yoksa en sık görülen hava. */
+function dominant(codes) {
+    const wet = codes.filter(isWet);
+    const counts = new Map();
+    for (const code of wet.length >= 3 ? wet : codes)
+        counts.set(code, (counts.get(code) ?? 0) + 1);
+    return [...counts].sort((a, b) => b[1] - a[1] || b[0] - a[0])[0]?.[0];
+}
+
+function wetName(code) {
+    if (code >= 95)
+        return 'fırtına';
+    if ((code >= 71 && code <= 77) || code === 85 || code === 86)
+        return 'kar';
+    return code <= 57 ? 'çisenti' : code >= 80 ? 'sağanak' : 'yağmur';
+}
+
+/** Şu an kuruysa önümüzdeki 18 saatte başlayacak ilk yağışı anlatır; yoksa null. */
+function outlook(now, code, hours) {
+    if (!now || isWet(code))
+        return null;
+    const next = hours.filter(h => h.time > now).slice(0, 18).find(h => isWet(h.code));
+    if (!next)
+        return null;
+    const hour = Number(next.time.slice(11, 13));
+    const tomorrow = next.time.slice(0, 10) !== now.slice(0, 10);
+    let when = 'Akşam';
+    if (hour < 6 || hour >= 22)
+        when = 'Gece';
+    else if (hour < 12)
+        when = tomorrow ? 'Yarın sabah' : 'Sabah';
+    else if (hour < 18)
+        when = tomorrow ? 'Yarın öğleden sonra' : 'Öğleden sonra';
+    else if (tomorrow)
+        when = 'Yarın akşam';
+    return `${when} ${wetName(next.code)} bekleniyor`;
+}
+
+function nextDate(date) {
+    const next = new Date(`${date}T00:00:00Z`);
+    next.setUTCDate(next.getUTCDate() + 1);
+    return next.toISOString().slice(0, 10);
 }
 
 /** Open-Meteo yanıtını widget'ın kullandığı biçime çevirir. */
 export function parseForecast(data) {
-    const {current, daily} = data ?? {};
+    const {current, daily, hourly} = data ?? {};
     if (!Number.isFinite(current?.temperature_2m) || !Array.isArray(daily?.time))
         throw new WeatherError('Hava durumu yanıtı okunamadı');
+    const hours = (hourly?.time ?? [])
+        .map((time, i) => ({time, code: hourly.weather_code?.[i]}))
+        .filter(hour => Number.isFinite(hour.code));
+    const between = (from, to) => dominant(
+        hours.filter(h => h.time >= from && h.time < to).map(h => h.code));
     const days = daily.time.map((date, i) => ({
         date,
-        code: daily.weather_code?.[i],
+        // Gündüz 07-19, gece 19-07 (yerel saat); saatlik veri yoksa günün kodu
+        code: between(`${date}T07`, `${date}T19`) ?? daily.weather_code?.[i],
+        nightCode: between(`${date}T19`, `${nextDate(date)}T07`) ?? daily.weather_code?.[i],
         max: daily.temperature_2m_max?.[i],
         min: daily.temperature_2m_min?.[i],
     })).filter(day => Number.isFinite(day.max) && Number.isFinite(day.min));
@@ -92,6 +144,7 @@ export function parseForecast(data) {
         temperature: current.temperature_2m,
         code: current.weather_code,
         isDay: current.is_day !== 0,
+        outlook: outlook(current.time, current.weather_code, hours),
         days,
     };
 }
@@ -163,6 +216,7 @@ export class WeatherClient {
             latitude: place.latitude,
             longitude: place.longitude,
             current: 'temperature_2m,weather_code,is_day',
+            hourly: 'weather_code',
             daily: 'weather_code,temperature_2m_max,temperature_2m_min',
             timezone: 'auto',
             forecast_days: MAX_DAYS,

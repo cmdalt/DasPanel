@@ -231,6 +231,7 @@
 /* Telefon simgesi (bağlıyken yeşil) ve menüsü */
 #panel.atolye-mac-bar .panel-button .atolye-phone-connected { color: #30d158; }
 .popup-menu-content.atolye-mac-form { min-width: 320px; }
+.atolye-phone-group .popup-menu-item { padding-left: 38px; }
 .atolye-mac-form .toggle-switch { background-color: #66686f; }
 .atolye-mac-form .toggle-switch:checked { background-color: #5f5fe0; }
 .atolye-mac-form .atolye-form-message,
@@ -499,36 +500,19 @@
     overflow: hidden;
 }
 .atolye-widget-weather {
-    background-color: rgba(255,255,255,0.95);
+    background-color: #4a8bd8;
+    background-gradient-direction: vertical;
+    background-gradient-start: #3a7bd5;
+    background-gradient-end: #66a3dc;
     padding: 13px 16px;
-    color: #1c1c1e;
+    color: #ffffff;
 }
-.atolye-widget-weather-place {
-    color: #ff3b30;
-    font-weight: 800;
-    letter-spacing: 0.5px;
-}
-.atolye-widget-weather-text {
-    color: #3a3a3c;
-    font-weight: 600;
-}
-.atolye-widget-weather-now {
-    color: #1c1c1e;
-    font-weight: 300;
-}
-.atolye-widget-weather-day {
-    color: #1c1c1e;
-    font-weight: 700;
-}
-.atolye-widget-weather-day.atolye-widget-cal-weekend { color: #8e8e93; }
-.atolye-widget-weather-max { color: #1c1c1e; font-weight: 700; }
-.atolye-widget-weather-min { color: #8e8e93; font-weight: 600; }
-.atolye-widget-weather-sun { color: #ff9500; }
-.atolye-widget-weather-night { color: #5856d6; }
-.atolye-widget-weather-cloud { color: #8e8e93; }
-.atolye-widget-weather-rain { color: #007aff; }
-.atolye-widget-weather-snow { color: #32ade6; }
-.atolye-widget-weather-storm { color: #af52de; }
+.atolye-widget-weather-now { color: #ffffff; font-weight: 800; }
+.atolye-widget-weather-text { color: #ffffff; font-weight: 700; }
+.atolye-widget-weather-place { color: rgba(255,255,255,0.72); font-weight: 600; }
+.atolye-widget-weather-day { color: rgba(255,255,255,0.72); font-weight: 700; }
+.atolye-widget-weather-temp { color: #ffffff; font-weight: 800; text-align: right; }
+.atolye-widget-weather-line { height: 1px; background-color: rgba(255,255,255,0.32); }
 .atolye-widget-radio {
     padding: 14px 16px 12px 16px;
     color: #ffffff;

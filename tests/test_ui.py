@@ -153,6 +153,25 @@ class Ui(unittest.TestCase):
         self.assertEqual(source.get_strv("xkb-options"), ["caps:escape"])
         source.reset("xkb-options")
 
+    def test_ctrl_alt_switch(self):
+        source = settings.get_settings(catalog.INPUT)
+        source.set_strv("xkb-options", ["caps:escape", "altwin:ctrl_rwin", "ctrl:swap_lwin_lctl"])
+        items = catalog.all_items()
+        swap = rows.build(next(i for i in items if i.kind == "xkb-switch"))
+        left = rows.build(next(i for i in items if i.kind == "xkb"))
+        self.assertFalse(swap.get_active())
+        swap.set_active(True)
+        self.assertEqual(source.get_strv("xkb-options"),
+                         ["caps:escape", "altwin:ctrl_rwin", "ctrl:swap_lalt_lctl"])
+        self.assertTrue(wait(lambda: left.get_selected() == 3))
+        left.set_selected(1)  # başka bir seçim anahtarı kapatır, seçimin kendisi korunur
+        self.assertTrue(wait(lambda: not swap.get_active()))
+        self.assertIn("ctrl:swap_lwin_lctl", source.get_strv("xkb-options"))
+        swap.set_active(True)
+        swap.set_active(False)
+        self.assertEqual(source.get_strv("xkb-options"), ["caps:escape", "altwin:ctrl_rwin"])
+        source.reset("xkb-options")
+
     def component_item(self, title):
         item = next(i for i in catalog.all_items() if i.title == title)
         if not settings.has_key(item.schema, item.key):

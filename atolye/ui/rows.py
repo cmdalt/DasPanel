@@ -143,6 +143,25 @@ def _xkb(item, gsettings):
     return row
 
 
+def _xkb_switch(item, gsettings):
+    """Tek bir xkb seçeneğini açıp kapatır; açılınca çakışan seçenekleri kaldırır."""
+    value = item.choices[0][0]
+    managed = {value} | set(item.replaces)
+    row = Adw.SwitchRow()
+
+    def read():
+        return value in gsettings.get_strv(item.key)
+
+    def toggled(*_):
+        if row.get_active() != read():
+            gsettings.set_strv(item.key, settings.with_option(
+                gsettings.get_strv(item.key), managed, value if row.get_active() else ""))
+
+    _follow(row, gsettings, item.key, lambda: row.set_active(read()))
+    row.connect("notify::active", toggled)
+    return row
+
+
 def _spin(item, gsettings):
     kind = gsettings.get_value(item.key).get_type_string()
 
@@ -605,7 +624,8 @@ def _wallpaper(item, gsettings):
 
 
 _BUILDERS = {
-    "switch": _switch, "choice": _choice, "theme": _theme, "caps": _caps, "xkb": _xkb, "spin": _spin,
+    "switch": _switch, "choice": _choice, "theme": _theme, "caps": _caps, "xkb": _xkb,
+    "xkb-switch": _xkb_switch, "spin": _spin,
     "font": _font, "accent": _accent, "buttons": _buttons, "wallpaper": _wallpaper,
     "text": _text, "photo": _photo, "widget-photo": _widget_photo,
     "monitor-choice": _monitor_choice, "monitor-spin": _monitor_spin,
