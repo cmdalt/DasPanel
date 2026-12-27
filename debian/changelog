@@ -1,3 +1,169 @@
+atolye (0.16.36) unstable; urgency=medium
+
+  * Remove the highlight behind top bar buttons
+
+ -- Atolye Developers <atolye@localhost>  Sun, 27 Dec 2026 01:10:38 +0100
+
+atolye (0.16.35) unstable; urgency=medium
+
+  * Add a GitHub icon to the top bar: it lists the repositories of an account
+    and opens them in the browser. With an access token, kept in the keyring,
+    private repositories are listed too.
+
+ -- Atolye Developers <atolye@localhost>  Sun, 27 Dec 2026 01:02:38 +0100
+
+atolye (0.16.34) unstable; urgency=medium
+
+  * When the timer runs out, its card grows from its place and fills the
+    screen, with buttons to snooze or turn off the alarm.
+  * Remove the red flashing of the top panel.
+
+ -- Atolye Developers <atolye@localhost>  Sun, 27 Dec 2026 00:47:58 +0100
+
+atolye (0.16.33) unstable; urgency=medium
+
+  * Turn the phone icon on the panel green while a phone is connected.
+  * Show the address field in the phone menu only after clicking its heading.
+  * Remove the WhatsApp shortcut from the phone menu.
+
+ -- Atolye Developers <atolye@localhost>  Sun, 27 Dec 2026 00:34:32 +0100
+
+atolye (0.16.32) unstable; urgency=medium
+
+  * Keep the timer across sessions: it continues after logging out, locking or
+    restarting, and a notification tells when it ran out in the meantime.
+  * Do not report an error when the phone has no notifications.
+
+ -- Atolye Developers <atolye@localhost>  Sun, 27 Dec 2026 00:21:14 +0100
+
+atolye (0.16.31) unstable; urgency=medium
+
+  * Add "Ekran Görüntüsü Al" to the phone menu: it captures the phone's screen
+    and copies the image to the clipboard.
+
+ -- Atolye Developers <atolye@localhost>  Sun, 27 Dec 2026 00:16:00 +0100
+
+atolye (0.16.30) unstable; urgency=medium
+
+  * Add folder shortcuts to the phone menu: camera, screenshots, downloads,
+    pictures, documents and WhatsApp.
+
+ -- Atolye Developers <atolye@localhost>  Sun, 27 Dec 2026 00:09:11 +0100
+
+atolye (0.16.29) unstable; urgency=medium
+
+  * Add an address field to the phone menu: when the connection drops, enter
+    the IP address and port shown on the phone and press Connect.
+
+ -- Atolye Developers <atolye@localhost>  Sun, 27 Dec 2026 00:04:22 +0100
+
+atolye (0.16.28) unstable; urgency=medium
+
+  * Replace the notification list in the phone menu with a "Show
+    notifications" switch; while it is on, the phone's notifications appear
+    among the computer's own and go away when cleared on the phone.
+
+ -- Atolye Developers <atolye@localhost>  Sat, 26 Dec 2026 23:03:31 +0100
+
+atolye (0.16.27) unstable; urgency=medium
+
+  * Add a phone icon next to the folder icon in the top bar. Its menu shows
+    the phone's notifications and opens its files; it can be hidden in the Top
+    Panel settings.
+  * Move the phone from the folder menu to the new phone menu.
+
+ -- Atolye Developers <atolye@localhost>  Sat, 26 Dec 2026 22:57:44 +0100
+
+atolye (0.16.26) unstable; urgency=medium
+
+  * Show Android phones with wireless debugging in the folder menu; clicking
+    one opens its files directly, read-only and without copying.
+
+ -- Atolye Developers <atolye@localhost>  Sat, 26 Dec 2026 22:43:11 +0100
+
+atolye (0.16.25) unstable; urgency=medium
+
+  * Show the timer dial as a desktop widget while a timer is set; it can be
+    moved, resized and turned off in the widget settings.
+
+ -- Atolye Developers <atolye@localhost>  Sat, 26 Dec 2026 22:32:27 +0100
+
+atolye (0.16.24) unstable; urgency=medium
+
+  * Remove the Pac-Man track from the top bar, with its length setting.
+  * Redraw the hourglass icon with cleaner, bolder shapes.
+
+ -- Atolye Developers <atolye@localhost>  Sat, 26 Dec 2026 22:26:38 +0100
+
+atolye (0.16.23) unstable; urgency=medium
+
+  * Add a Pac-Man track to the left of the hourglass: one dot per minute,
+    eaten as the time passes. Its length is set in the timer menu and in the
+    settings.
+
+ -- Atolye Developers <atolye@localhost>  Sat, 26 Dec 2026 22:11:53 +0100
+
+atolye (0.16.22) unstable; urgency=medium
+
+  * Keep the hourglass in the top bar white and show the remaining time only
+    in the timer menu.
+
+ -- Atolye Developers <atolye@localhost>  Sat, 26 Dec 2026 22:06:29 +0100
+
+atolye (0.16.21) unstable; urgency=medium
+
+  * Show a sharp hourglass icon instead of the Timer text in the top bar; the
+    remaining time appears next to it only while the timer is in use.
+
+ -- Atolye Developers <atolye@localhost>  Sat, 26 Dec 2026 22:02:35 +0100
+
+atolye (0.16.20) unstable; urgency=medium
+
+  * Redesign the timer menu as a light card with a round tick dial, the
+    remaining and end time, restart, add and more buttons, and quick start
+    presets.
+
+ -- Atolye Developers <atolye@localhost>  Sat, 26 Dec 2026 21:58:04 +0100
+
+atolye (0.16.19) unstable; urgency=medium
+
+  * Remove the active application, File, View and Window menus from the top
+    bar; the folder menu and the timer stay.
+  * Rename Timex to Timer in the top bar and in the settings.
+
+ -- Atolye Developers <atolye@localhost>  Sat, 26 Dec 2026 21:51:37 +0100
+
+atolye (0.16.18) unstable; urgency=medium
+
+  * Add connected Google Drive accounts to the folder menu
+
+ -- Atolye Developers <atolye@localhost>  Sat, 26 Dec 2026 21:28:11 +0100
+
+atolye (0.16.17) unstable; urgency=medium
+
+  * Replace the disk icon in the top bar with a sharper open folder outline,
+    drawn on the pixel grid at 16 px.
+
+ -- Atolye Developers <atolye@localhost>  Sat, 26 Dec 2026 21:22:22 +0100
+
+atolye (0.16.16) unstable; urgency=medium
+
+  * Make the disk icon's menu look like the sidebar of Files: Home, Recent,
+    Starred, Network and Trash, then the user's folders, with the same icons
+    and names.
+
+ -- Atolye Developers <atolye@localhost>  Sat, 26 Dec 2026 21:20:37 +0100
+
+atolye (0.16.15) unstable; urgency=medium
+
+  * Replace the Apple logo in the top bar with a disk icon that opens the
+    folder list of the Go menu, and remove the separate Go menu. The system
+    menu behind the logo is gone; suspend, restart, power off, lock and log
+    out stay in the start menu.
+  * Set radio station names in the settings without GTK markup warnings.
+
+ -- Atolye Developers <atolye@localhost>  Sat, 26 Dec 2026 21:16:08 +0100
+
 atolye (0.16.14) unstable; urgency=medium
 
   * Install only the program: remove the bundled JetBrainsMono Nerd Font and

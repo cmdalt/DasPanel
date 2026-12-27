@@ -514,8 +514,8 @@ class Ui(unittest.TestCase):
         self.assertEqual(self.window.stack.get_visible_child_name(), "timex")
         page = self.window.stack.get_child_by_name("timex")
         titles = [r.get_title() for r in children(page) if isinstance(r, Adw.PreferencesRow)]
-        for expected in ("Üst çubukta Timex'i göster", "Üst panel kırmızı yanıp sönsün",
-                         "Alt panel (Dock) kırmızı yanıp sönsün", "Yanıp sönme hızı",
+        for expected in ("Üst çubukta Timer'ı göster", "Ekranı kapla",
+                         "Alt panel (Dock) kırmızı yanıp sönsün", "Alt panelin yanıp sönme hızı",
                          "Alarm sesi çal", "Alarm sesini tekrarla",
                          "Masaüstü bildirimi göster", "Süre dolunca"):
             self.assertIn(expected, titles)

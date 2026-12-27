@@ -129,10 +129,10 @@ def apply_preset(monitor_count=1):
     _set(MAC, "clock-in-status", lambda s, k: s.set_boolean(k, True))
     _set(MAC, "status-order", lambda s, k: s.set_strv(
         k, ["battery", "wifi", "search", "control-center", "clock"]))
-    for key in ("show-start", "show-app-menus", "show-timex", "show-clock", "show-wifi", "show-battery",
+    for key in ("show-start", "show-phone", "show-timex", "show-github", "show-clock", "show-wifi", "show-battery",
                 "show-search", "show-control-center", "show-dock-extras",
                 "show-widgets", "show-widget-calendar", "show-widget-clock", "show-widget-photo",
-                "show-widget-weather", "show-widget-radio"):
+                "show-widget-weather", "show-widget-radio", "show-widget-timer"):
         _set(MAC, key, lambda s, k: s.set_boolean(k, True))
     _set(MAC, "widgets-position", lambda s, k: s.set_string(k, "left"))
     _set(MAC, "widgets-locked", lambda s, k: s.set_boolean(k, False))
@@ -142,11 +142,13 @@ def apply_preset(monitor_count=1):
     _set(MAC, "widget-photo-height", lambda s, k: s.set_int(k, 158))
     _set(MAC, "widget-weather-width", lambda s, k: s.set_int(k, 330))
     _set(MAC, "widget-radio-width", lambda s, k: s.set_int(k, 330))
+    _set(MAC, "widget-timer-size", lambda s, k: s.set_int(k, 240))
     for key in ("widget-calendar-x", "widget-calendar-y",
                 "widget-clock-x", "widget-clock-y",
                 "widget-photo-x", "widget-photo-y",
                 "widget-weather-x", "widget-weather-y",
-                "widget-radio-x", "widget-radio-y"):
+                "widget-radio-x", "widget-radio-y",
+                "widget-timer-x", "widget-timer-y"):
         _set(MAC, key, lambda s, k: s.set_int(k, -1))
 
     # Durum simgesi aralığı ve saat

@@ -9,7 +9,7 @@ Rules-Requires-Root: no
 Package: atolye
 Architecture: all
 Depends: ${misc:Depends}, python3:any (>= 3.11), python3-gi, python3-cairo, gir1.2-gdkpixbuf-2.0, gir1.2-gtk-4.0 (>= 4.10), gir1.2-adw-1 (>= 1.5), gsettings-desktop-schemas, pkexec
-Recommends: gnome-shell, mutter-common, plymouth, plymouth-label, gir1.2-gstreamer-1.0, gstreamer1.0-plugins-base, gstreamer1.0-plugins-good, gstreamer1.0-libav
+Recommends: adb, avahi-daemon, fuse3, gir1.2-secret-1, gnome-shell, mutter-common, plymouth, plymouth-label, gir1.2-gstreamer-1.0, gstreamer1.0-plugins-base, gstreamer1.0-plugins-good, gstreamer1.0-libav
 Suggests: gnome-shell-extension-manager, mutter-dev-bin
 Description: customize and maintain the GNOME desktop
  Atolye changes GNOME appearance, font, window and input settings, manages

@@ -39,10 +39,9 @@
     icon-shadow: 0 1px 2px rgba(0,0,0,0.35);
 }
 #panel.atolye-mac-bar .panel-button.clock-display .clock { font-weight: 500; }
-#panel.atolye-mac-bar .atolye-mac-logo { icon-size: 15px; }
-#panel.atolye-mac-bar .atolye-mac-app-label { font-weight: 700; }
+#panel.atolye-mac-bar .atolye-mac-logo { icon-size: 16px; }
 
-/* Üst çubukta hover vurgusu yok; açık/etkin menüde ince hap vurgu */
+/* Üst çubukta vurgu yok: ne üstüne gelince, ne tıklayınca, ne de menü açıkken */
 #panel.atolye-mac-bar .panel-button,
 #panel.atolye-mac-bar .panel-button.clock-display .clock {
     transition-duration: 0ms !important;
@@ -50,14 +49,12 @@
 #panel.atolye-mac-bar .panel-button:hover,
 #panel.atolye-mac-bar .panel-button:focus,
 #panel.atolye-mac-bar .panel-button.clock-display:hover .clock,
-#panel.atolye-mac-bar .panel-button.clock-display:focus .clock {
-    box-shadow: none !important;
-}
+#panel.atolye-mac-bar .panel-button.clock-display:focus .clock,
 #panel.atolye-mac-bar .panel-button:active,
 #panel.atolye-mac-bar .panel-button:checked,
 #panel.atolye-mac-bar .panel-button.clock-display:active .clock,
 #panel.atolye-mac-bar .panel-button.clock-display:checked .clock {
-    box-shadow: inset 0 0 0 100px rgba(255,255,255,0.18) !important;
+    box-shadow: none !important;
 }
 
 /* Ekran kaydı ve paylaşımı göstergeleri kendi sabit renginde kalsın. */
@@ -74,22 +71,88 @@
     box-shadow: inset 0 0 0 100px #ff7800 !important;
 }
 
+/* Klasör simgesinin menüsü: Dosyalar uygulamasının kenar çubuğu gibi */
+.popup-menu-content.atolye-mac-places {
+    min-width: 190px;
+    padding: 6px;
+    background-color: #ebebed;
+    color: #2e2e32;
+}
+.atolye-mac-places .popup-menu-item {
+    padding: 7px 12px;
+    spacing: 10px;
+    border-radius: 8px;
+    background-color: transparent;
+    color: #2e2e32;
+    font-weight: 400;
+}
+.atolye-mac-places .popup-menu-item:hover,
+.atolye-mac-places .popup-menu-item:focus,
+.atolye-mac-places .popup-menu-item:selected,
+.atolye-mac-places .popup-menu-item:active {
+    background-color: #d8d8da;
+    color: #2e2e32;
+    box-shadow: none;
+}
+.atolye-mac-places .popup-menu-icon {
+    icon-size: 16px;
+    color: #66666a;
+    -st-icon-style: symbolic;
+}
+.atolye-mac-places .popup-separator-menu-item {
+    padding: 5px 0;
+    background-color: transparent;
+}
+.atolye-mac-places .popup-separator-menu-item .popup-separator-menu-item-separator {
+    background-color: #d0d0d3;
+}
+
+/* Telefon simgesi (bağlıyken yeşil) ve menüsü */
+#panel.atolye-mac-bar .panel-button .atolye-phone-connected { color: #30d158; }
+.popup-menu-content.atolye-mac-form { min-width: 320px; }
+.atolye-mac-form .toggle-switch { background-color: #66686f; }
+.atolye-mac-form .toggle-switch:checked { background-color: #5f5fe0; }
+.atolye-mac-form .atolye-form-message,
+.atolye-mac-form .atolye-form-message:focus,
+.atolye-mac-form .atolye-form-message:selected { background-color: transparent; }
+.atolye-form-message StLabel { width: 290px; }
+.atolye-mac-form .atolye-form-connect,
+.atolye-mac-form .atolye-form-connect:focus,
+.atolye-mac-form .atolye-form-connect:selected { background-color: transparent; }
+.atolye-form-connect-box { spacing: 6px; width: 290px; }
+.atolye-form-connect-row { spacing: 8px; }
+.atolye-form-entry {
+    padding: 6px 10px;
+    border: none;
+    border-radius: 8px;
+    background-color: #ffffff;
+    color: #2e2e32;
+    caret-color: #5f5fe0;
+    selection-background-color: #5f5fe0;
+    selected-color: #ffffff;
+}
+.atolye-form-entry:focus { box-shadow: inset 0 0 0 2px #5f5fe0; }
+.atolye-form-entry StLabel.hint-text { color: #8a8a90; }
+.atolye-form-button {
+    padding: 6px 14px;
+    border-radius: 8px;
+    background-color: #5f5fe0;
+    color: #ffffff;
+    font-weight: 600;
+}
+.atolye-form-button:hover, .atolye-form-button:focus { background-color: #4b4bcb; }
+.atolye-form-button:insensitive { background-color: #a9a9d8; }
+.atolye-form-title { font-weight: 600; color: #2e2e32; }
+.atolye-form-text { font-size: 12px; color: #55555a; }
+
+/* GitHub menüsü */
+.atolye-github-list { max-height: 420px; }
+.atolye-github-name { color: #2e2e32; font-weight: 600; }
+
 /* Wi-Fi düğmesinin menüsü */
 .atolye-mac-lock { icon-size: 12px; }
 
-/* Timex mola zamanlayıcısı ve kırmızı üst/alt panel alarmı */
-#panel.atolye-mac-bar.atolye-timex-alarm {
-    background-color: rgba(224, 36, 36, 0.96) !important;
-    background-image: none !important;
-    box-shadow: 0 2px 14px rgba(224, 36, 36, 0.65) !important;
-    transition-duration: 180ms;
-}
-#panel.atolye-mac-bar.atolye-timex-alarm.atolye-timex-alarm-pulse {
-    background-color: rgba(115, 14, 22, 0.88) !important;
-    background-image: none !important;
-    box-shadow: 0 2px 8px rgba(115, 14, 22, 0.48) !important;
-    transition-duration: 180ms;
-}
+/* Timer: mola zamanlayıcısı ve kırmızı alt panel alarmı */
 .dashtopanelPanel.atolye-timex-dock-alarm {
     background-color: rgba(224, 36, 36, 0.94) !important;
     transition-duration: 180ms;
@@ -108,15 +171,8 @@
     box-shadow: inset 0 0 0 1px rgba(255, 110, 110, 0.32), 0 0 10px rgba(115, 14, 22, 0.52) !important;
     transition-duration: 180ms;
 }
-#panel.atolye-mac-bar .panel-button.atolye-timex-active {
-    font-weight: 700;
-}
-#panel.atolye-mac-bar .panel-button.atolye-timex-active .atolye-timex-label {
-    color: #ffd60a;
-}
-#panel.atolye-mac-bar .panel-button.atolye-timex-paused .atolye-timex-label {
-    color: rgba(255, 255, 255, 0.72);
-}
+#panel.atolye-mac-bar .atolye-timex-box { spacing: 5px; }
+#panel.atolye-mac-bar .atolye-timex-icon { icon-size: 16px; color: #ffffff; }
 #panel.atolye-mac-bar .panel-button.atolye-timex-ringing,
 #panel.atolye-mac-bar .panel-button.atolye-timex-ringing:hover,
 #panel.atolye-mac-bar .panel-button.atolye-timex-ringing:focus,
@@ -125,63 +181,128 @@
     box-shadow: inset 0 0 0 100px rgba(255, 255, 255, 0.24) !important;
     font-weight: 700;
 }
-#panel.atolye-mac-bar .panel-button.atolye-timex-ringing .atolye-timex-label {
+#panel.atolye-mac-bar .panel-button.atolye-timex-ringing .atolye-timex-label,
+#panel.atolye-mac-bar .panel-button.atolye-timex-ringing .atolye-timex-icon {
     color: #ffffff;
-}
-.atolye-timex-alarm-header {
-    color: #ff6961;
-    font-weight: 700;
-}
-.atolye-timex-status {
-    font-weight: 600;
-}
-.atolye-timex-hint {
-    font-size: 0.9em;
-    color: rgba(255, 255, 255, 0.68);
-}
-.atolye-timex-custom-row {
-    spacing: 6px;
-    padding: 2px 0;
-}
-.atolye-timex-step-btn {
-    min-width: 26px;
-    padding: 3px 8px;
-    border-radius: 6px;
-    background-color: rgba(255, 255, 255, 0.14);
-    color: #ffffff;
-    font-weight: 700;
-}
-.atolye-timex-step-btn:hover,
-.atolye-timex-step-btn:focus {
-    background-color: rgba(255, 255, 255, 0.24);
-}
-.atolye-timex-entry {
-    width: 48px;
-    padding: 3px 6px;
-    border-radius: 6px;
-    background-color: rgba(255, 255, 255, 0.12);
-    border: 1px solid rgba(255, 255, 255, 0.22);
-    color: #ffffff;
-    text-align: center;
-}
-.atolye-timex-unit {
-    color: rgba(255, 255, 255, 0.78);
-    padding-right: 2px;
-}
-.atolye-timex-start-btn {
-    padding: 3px 12px;
-    margin-left: 4px;
-    border-radius: 6px;
-    background-color: #d92626;
-    color: #ffffff;
-    font-weight: 700;
-}
-.atolye-timex-start-btn:hover,
-.atolye-timex-start-btn:focus {
-    background-color: #ef3b3b;
 }
 
-/* Masaüstü widget'ları (Takvim, Analog Saat, Fotoğraf, Hava Durumu, İnternet Radyosu) */
+/* Timer menüsü: açık renkli, çentikli kadran */
+.popup-menu-content.atolye-timer-menu {
+    padding: 10px;
+    background-color: #f7f7f8;
+    background-gradient-direction: vertical;
+    background-gradient-start: #f7f7f8;
+    background-gradient-end: #e6e6fc;
+    box-shadow: none;
+    color: #2e2e32;
+}
+.atolye-timer { spacing: 8px; }
+.atolye-timer-toolbar { spacing: 4px; }
+.atolye-timer-tool {
+    padding: 8px;
+    border-radius: 99px;
+    color: #1c1c1e;
+}
+.atolye-timer-tool StIcon { icon-size: 18px; }
+.atolye-timer-tool:hover, .atolye-timer-tool:focus { background-color: rgba(95,95,224,0.14); }
+.atolye-timer-center { spacing: 2px; }
+.atolye-timer-caption {
+    font-size: 15px;
+    font-weight: 600;
+    color: #58585e;
+}
+.atolye-timer-time {
+    font-size: 46px;
+    font-weight: 800;
+    color: #000000;
+    font-feature-settings: "tnum";
+}
+.atolye-timer-time-long { font-size: 36px; }
+.atolye-timer-end { spacing: 6px; }
+.atolye-timer-end StIcon { icon-size: 14px; color: #58585e; }
+.atolye-timer-picker { spacing: 2px; }
+.atolye-timer-entry {
+    width: 92px;
+    padding: 0;
+    border: none;
+    box-shadow: none;
+    background-color: transparent;
+    font-size: 46px;
+    font-weight: 800;
+    color: #000000;
+    caret-color: #5f5fe0;
+    selection-background-color: #5f5fe0;
+    selected-color: #ffffff;
+    text-align: center;
+}
+.atolye-timer-entry:hover, .atolye-timer-entry:focus {
+    border-radius: 12px;
+    background-color: rgba(95,95,224,0.10);
+    box-shadow: none;
+    color: #000000;
+}
+.atolye-timer-step {
+    width: 30px;
+    height: 30px;
+    border-radius: 99px;
+    font-size: 20px;
+    font-weight: 600;
+    color: #5f5fe0;
+}
+.atolye-timer-step:hover, .atolye-timer-step:focus { background-color: rgba(95,95,224,0.14); }
+.atolye-timer-buttons { spacing: 10px; }
+.atolye-timer-button {
+    min-width: 116px;
+    padding: 9px 8px;
+    border-radius: 99px;
+    background-color: rgba(60,60,80,0.10);
+    color: #2e2e32;
+    font-weight: 700;
+    text-align: center;
+}
+.atolye-timer-button:hover, .atolye-timer-button:focus { background-color: rgba(60,60,80,0.18); }
+.atolye-timer-primary { background-color: #5f5fe0; color: #ffffff; }
+.atolye-timer-primary:hover, .atolye-timer-primary:focus { background-color: #4b4bcb; }
+.atolye-timer-presets { spacing: 6px; padding: 6px 0 4px 0; }
+.atolye-timer-presets-title { font-size: 12px; color: #66666c; }
+.atolye-timer-preset-row { spacing: 5px; }
+.atolye-timer-preset {
+    width: 36px;
+    height: 32px;
+    border-radius: 99px;
+    background-color: rgba(255,255,255,0.75);
+    color: #2e2e32;
+    font-weight: 600;
+}
+.atolye-timer-preset:hover, .atolye-timer-preset:focus { background-color: #dcdcfa; }
+.atolye-timer-preset:checked { background-color: #5f5fe0; color: #ffffff; }
+.atolye-timer-menu .popup-menu-item {
+    padding: 8px 12px;
+    border-radius: 10px;
+    background-color: transparent;
+    color: #2e2e32;
+}
+.atolye-timer-menu .popup-menu-item:hover,
+.atolye-timer-menu .popup-menu-item:focus,
+.atolye-timer-menu .popup-menu-item:selected,
+.atolye-timer-menu .popup-menu-item:active {
+    background-color: rgba(95,95,224,0.14);
+    color: #2e2e32;
+    box-shadow: none;
+}
+.atolye-timer-menu .toggle-switch { background-color: #b9b9c6; }
+.atolye-timer-menu .toggle-switch:checked { background-color: #5f5fe0; }
+.atolye-timer-menu .atolye-timex-hint { font-size: 0.9em; color: #66666c; }
+
+/* Süre dolunca ekranı kaplayan kartın düğmeleri */
+.atolye-timer-alarm-buttons { spacing: 16px; }
+.atolye-timer-alarm-buttons .atolye-timer-button {
+    min-width: 170px;
+    padding: 14px 18px;
+    font-size: 17px;
+}
+
+/* Masaüstü widget'ları (Takvim, Analog Saat, Fotoğraf, Hava Durumu, İnternet Radyosu, Timer) */
 .atolye-widget-card {
     border-radius: 22px;
     box-shadow: none;
@@ -195,6 +316,12 @@
     width: 22px;
     height: 22px;
     background-color: transparent;
+}
+.atolye-widget-timer {
+    background-color: #f7f7f8;
+    background-gradient-direction: vertical;
+    background-gradient-start: #f7f7f8;
+    background-gradient-end: #e6e6fc;
 }
 .atolye-widget-calendar {
     background-color: rgba(255,255,255,0.95);

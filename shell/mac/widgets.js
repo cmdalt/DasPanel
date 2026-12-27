@@ -13,6 +13,7 @@ import St from 'gi://St';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
 import {RadioCard} from './radio-card.js';
+import {TimerCard} from './timer-card.js';
 import {WeatherClient, WeatherError, describe, isCancelled} from './weather.js';
 
 const CARD_SIZE = 158;
@@ -103,8 +104,9 @@ function scaledRadius(w, h) {
 }
 
 export class DesktopWidgets {
-    constructor(settings) {
+    constructor(settings, timer) {
         this._settings = settings;
+        this._timer = timer;
         this._clockTimer = 0;
         this._midnightTimer = 0;
         this._repositionId = 0;
@@ -205,6 +207,24 @@ export class DesktopWidgets {
         );
         this._setRadioTone(this._radioTone);
 
+        // Timer kartı; yalnızca süre kuruluyken görünür
+        this._timerCard = new TimerCard(() => this._timer.snapshot);
+        this._timerActor = this._createCard(
+            'timer',
+            'atolye-widget-timer',
+            'Timer',
+            this._timerCard.actor,
+            () => this._timer.activate()
+        );
+        this._unwatchTimer = this._timer.watch(() => this._syncTimerCard());
+        this._timer.setCardRect(() => {
+            if (!this._timerActor.mapped)
+                return null;
+            const [x, y] = this._timerActor.get_transformed_position();
+            const [width, height] = this._timerActor.get_transformed_size();
+            return {x, y, width, height};
+        });
+
         Main.layoutManager.connectObject(
             'monitors-changed', () => this._schedulePosition(),
             this);
@@ -248,6 +268,10 @@ export class DesktopWidgets {
             'changed::widget-radio-width', () => this._onSizeSettingChanged(),
             'changed::widget-radio-x', () => this._onPosSettingChanged(),
             'changed::widget-radio-y', () => this._onPosSettingChanged(),
+            'changed::show-widget-timer', () => this._apply(),
+            'changed::widget-timer-size', () => this._onSizeSettingChanged(),
+            'changed::widget-timer-x', () => this._onPosSettingChanged(),
+            'changed::widget-timer-y', () => this._onPosSettingChanged(),
             'changed::widgets-locked', () => this._onLockedChanged(),
             'changed::widget-photo', () => this._updatePhoto(),
             'changed::widgets-position', () => this._schedulePosition(),
@@ -473,6 +497,7 @@ export class DesktopWidgets {
         this._applyPhotoSize(photoW, photoH);
         this._applyWeatherSize(this._weatherWidth());
         this._applyRadioSize(this._radioWidth());
+        this._applyTimerSize(this._timerSize());
     }
 
     _applyCalendarSize(logicalSize) {
@@ -517,6 +542,34 @@ export class DesktopWidgets {
         this._clockArea.queue_repaint();
     }
 
+    _timerSize() {
+        return clamp(this._settings.get_int('widget-timer-size'), MIN_CARD_SIZE, MAX_CARD_SIZE);
+    }
+
+    _applyTimerSize(logicalSize) {
+        const size = Math.round(logicalSize * this._scaleFactor());
+        this._timerActor.set_size(size, size);
+        this._timerActor.set_style(`border-radius: ${scaledRadius(logicalSize, logicalSize)}px;`);
+        this._timerCard.setSize(logicalSize);
+    }
+
+    _timerShown() {
+        return this._settings.get_boolean('show-widgets') && !Main.overview.visible &&
+            this._settings.get_boolean('show-widget-timer') &&
+            this._timer.snapshot.state !== 'idle';
+    }
+
+    _syncTimerCard() {
+        const shown = this._timerShown();
+        if (!shown && this._interaction?.card.id === 'timer')
+            this._cancelInteraction();
+        this._timerCard.sync();
+        if (this._timerActor.visible !== shown) {
+            this._timerActor.visible = shown;
+            this._syncHoverCursor();
+        }
+    }
+
     _applyPhotoSize(logicalW, logicalH) {
         const scale = this._scaleFactor();
         const w = Math.round(logicalW * scale);
@@ -550,6 +603,7 @@ export class DesktopWidgets {
         this._radioCard.setVisible(
             this._settings.get_boolean('show-widgets') && this._settings.get_boolean('show-widget-radio'),
             this._radio.visible);
+        this._timerActor.visible = this._timerShown();
     }
 
     _syncTimers() {
@@ -677,6 +731,11 @@ export class DesktopWidgets {
         const radioY = this._settings.get_boolean('show-widget-weather')
             ? weatherY + weatherH + gap : weatherY;
 
+        // Timer geçici olduğundan sütuna girmez; taşınana kadar ekranın ortasında açılır.
+        const timerW = Math.round(this._timerSize() * scale);
+        const timerX = area.x + (area.width - timerW) / 2;
+        const timerY = area.y + (area.height - timerW) / 2;
+
         let defCalX, defClkX, defPhotoX, defWeatherX, defRadioX;
         if (right) {
             const rightEdge = area.x + area.width - margin;
@@ -700,6 +759,7 @@ export class DesktopWidgets {
             {id: 'photo', actor: this._photo, w: photoW, h: photoH, defX: defPhotoX, defY: photoY},
             {id: 'weather', actor: this._weather, w: weatherW, h: weatherH, defX: defWeatherX, defY: weatherY},
             {id: 'radio', actor: this._radio, w: radioW, h: radioH, defX: defRadioX, defY: radioY},
+            {id: 'timer', actor: this._timerActor, w: timerW, h: timerW, defX: timerX, defY: timerY},
         ];
 
         for (const spec of specs) {
@@ -809,7 +869,7 @@ export class DesktopWidgets {
         const maxAreaW = area ? Math.max(100, (area.x + area.width - it.origX) / scale) : MAX_PHOTO_WIDTH;
         const maxAreaH = area ? Math.max(100, (area.y + area.height - it.origY) / scale) : MAX_PHOTO_HEIGHT;
 
-        if (it.card.id === 'calendar' || it.card.id === 'clock') {
+        if (['calendar', 'clock', 'timer'].includes(it.card.id)) {
             const deltaLogical = (dx + dy) / 2 / scale;
             const origLogical = it.origW / scale;
             const maxSquare = Math.min(MAX_CARD_SIZE, Math.floor(Math.min(maxAreaW, maxAreaH)));
@@ -818,6 +878,8 @@ export class DesktopWidgets {
             it.newSize = newSize;
             if (it.card.id === 'calendar')
                 this._applyCalendarSize(newSize);
+            else if (it.card.id === 'timer')
+                this._applyTimerSize(newSize);
             else
                 this._applyClockSize(newSize);
         } else if (it.card.id === 'weather') {
@@ -891,6 +953,8 @@ export class DesktopWidgets {
                 this._settings.set_int('widget-calendar-size', it.newSize);
             } else if (it.card.id === 'clock' && it.newSize) {
                 this._settings.set_int('widget-clock-size', it.newSize);
+            } else if (it.card.id === 'timer' && it.newSize) {
+                this._settings.set_int('widget-timer-size', it.newSize);
             } else if (it.card.id === 'photo' && it.newW && it.newH) {
                 this._settings.set_int('widget-photo-width', it.newW);
                 this._settings.set_int('widget-photo-height', it.newH);
@@ -1475,6 +1539,8 @@ export class DesktopWidgets {
         if (this._destroyed)
             return;
         this._destroyed = true;
+        this._unwatchTimer();
+        this._timer.setCardRect(null);
         global.disconnectObject(this);
         this._cancelInteraction();
         this._stopWeather();
@@ -1507,5 +1573,6 @@ export class DesktopWidgets {
         this._weather.destroy();
         this._radioCard.destroy();
         this._radio.destroy();
+        this._timerActor.destroy();
     }
 }

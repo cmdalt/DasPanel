@@ -554,7 +554,10 @@ def _stations(item, gsettings):
         built.clear()
         stations = read()
         for index, (name, url) in enumerate(stations):
-            child = Adw.ActionRow(title=name, subtitle=url, use_markup=False, subtitle_lines=1)
+            # Metin sonradan atanır; kurucuda verilirse GTK, & işaretini biçimlendirme sanıp uyarır.
+            child = Adw.ActionRow(use_markup=False, subtitle_lines=1)
+            child.set_title(name)
+            child.set_subtitle(url)
             for icon, text, action in (("go-up-symbolic", "Yukarı taşı", move_up),
                                        ("document-edit-symbolic", "Düzenle", edit),
                                        ("user-trash-symbolic", "Sil", remove)):

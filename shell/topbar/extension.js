@@ -14,7 +14,7 @@ const EDGE_CLASS = 'atolye-status-edge'; // son simge ekranın kenarına yapış
 // Durum simgesi olmayan düğmeler: saat, Etkinlikler, eski uygulama menüsü ve Mac
 // düzeninin soldaki düğmeleri.
 const SKIPPED = ['dateMenu', 'activities', 'appMenu',
-    ...['logo', 'app', 'file', 'view', 'go', 'window', 'timex', 'files', 'settings', 'shutdown'].map(name => `atolye-mac-${name}`)];
+    ...['logo', 'app', 'file', 'view', 'go', 'window', 'phone', 'timex', 'github', 'files', 'settings', 'shutdown'].map(name => `atolye-mac-${name}`)];
 
 // Panel ayarları ve diğer eklentiler boşluğu öğenin kendi stiline yazabilir; o stil bütün stil
 // dosyalarını geçer. Aralık bizdeyken bu kurallar çıkarılır, renk ve yazı boyutu gibi

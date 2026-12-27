@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Üst çubuk için Timex mola/çalışma zamanlayıcısı ve kırmızı çubuk alarmı.
+// Üst çubuk için Timer mola/çalışma zamanlayıcısı ve süre dolunca çalan alarm.
 
 import Clutter from 'gi://Clutter';
 import Gio from 'gi://Gio';
@@ -12,30 +12,20 @@ import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import * as PopupMenu from 'resource:///org/gnome/shell/ui/popupMenu.js';
 import * as SystemActions from 'resource:///org/gnome/shell/misc/systemActions.js';
 
+import {TimerAlarm} from './timer-alarm.js';
+import {packTimer, unpackTimer} from './timer-state.js';
+import {TimerView} from './timer-view.js';
+
 const PRESET_MINUTES = [5, 10, 15, 25, 30, 45, 60];
 const MIN_MINUTES = 1;
 const MAX_MINUTES = 720;
 const MIN_SNOOZE_MINUTES = 1;
 const MAX_SNOOZE_MINUTES = 60;
-const ALARM_CLASS = 'atolye-timex-alarm';
-const ALARM_PULSE_CLASS = 'atolye-timex-alarm-pulse';
 const DOCK_ALARM_CLASS = 'atolye-timex-dock-alarm';
 const DOCK_ALARM_PULSE_CLASS = 'atolye-timex-dock-alarm-pulse';
 const DOCK_HOLD_FLAG = 8;
 const DOCK_ALARM_STYLE_BRIGHT = 'background-color: rgba(224, 36, 36, 0.94); transition-duration: 180ms;';
 const DOCK_ALARM_STYLE_PULSE = 'background-color: rgba(115, 14, 22, 0.88); transition-duration: 180ms;';
-const TOP_ALARM_RULES_BRIGHT = [
-    'background-color: rgba(224, 36, 36, 0.96)',
-    'background-image: none',
-    'box-shadow: 0 2px 14px rgba(224, 36, 36, 0.65)',
-    'transition-duration: 180ms',
-];
-const TOP_ALARM_RULES_PULSE = [
-    'background-color: rgba(115, 14, 22, 0.88)',
-    'background-image: none',
-    'box-shadow: 0 2px 8px rgba(115, 14, 22, 0.48)',
-    'transition-duration: 180ms',
-];
 const FLASH_SPEED_MS = {
     slow: 950,
     normal: 550,
@@ -49,20 +39,9 @@ const END_ACTION_LABELS = {
     'suspend': 'Uyku moduna geç',
 };
 
-export function formatRemaining(totalSeconds) {
-    const s = Math.max(0, Math.floor(totalSeconds));
-    const hours = Math.floor(s / 3600);
-    const minutes = Math.floor((s % 3600) / 60);
-    const seconds = s % 60;
-    const mm = String(minutes).padStart(2, '0');
-    const ss = String(seconds).padStart(2, '0');
-    return hours > 0 ? `${hours}:${mm}:${ss}` : `${mm}:${ss}`;
-}
-
 export class TimexTimer {
-    constructor(settings, onAlarmChange) {
+    constructor(path, settings) {
         this._settings = settings;
-        this._onAlarmChange = onAlarmChange;
         this._state = 'idle'; // 'idle' | 'running' | 'paused' | 'alarm'
         this._totalSeconds = 0;
         this._remainingSeconds = 0;
@@ -75,17 +54,36 @@ export class TimexTimer {
         this._bottomAlarmPanels = new Map();
         this._button = null;
         this._menu = null;
-        this._menuStatusLabel = null;
+        this._view = null;
+        this._logoutItem = null;
+        this._watchers = new Set();
+        this._cardRect = null;
+        this._alarm = new TimerAlarm({
+            snoozeMinutes: () => this._snoozeMinutes,
+            snooze: () => this.start(this._snoozeMinutes * 60),
+            stop: () => this.stop(),
+        });
 
-        this.label = new St.Label({
-            text: 'Timex',
-            style_class: 'atolye-timex-label',
+        // Çubukta yalnızca kum saati durur; kalan süre menüdedir, yazı alarmda çıkar.
+        this.actor = new St.BoxLayout({
+            style_class: 'atolye-timex-box',
             y_align: Clutter.ActorAlign.CENTER,
         });
+        this.actor.add_child(new St.Icon({
+            gicon: Gio.icon_new_for_string(`${path}/icons/atolye-mac-timer-symbolic.svg`),
+            style_class: 'system-status-icon atolye-timex-icon',
+            y_align: Clutter.ActorAlign.CENTER,
+        }));
+        this.label = new St.Label({
+            style_class: 'atolye-timex-label',
+            y_align: Clutter.ActorAlign.CENTER,
+            visible: false,
+        });
         this.label.clutter_text.ellipsize = Pango.EllipsizeMode.NONE;
+        this.actor.add_child(this.label);
 
         this._settings.connectObject(
-            'changed::timex-flash-top-panel', () => this._syncAlarmState(),
+            'changed::timex-fullscreen', () => this._syncAlarmState(),
             'changed::timex-flash-bottom-panel', () => this._syncAlarmState(),
             'changed::timex-flash-speed', () => this._syncAlarmState(),
             'changed::timex-sound', () => this._syncSoundRepeat(),
@@ -93,29 +91,91 @@ export class TimexTimer {
             this);
     }
 
+    get snapshot() {
+        return {
+            state: this._state,
+            total: this._totalSeconds,
+            remaining: this._remainingSeconds,
+        };
+    }
+
+    // Süre ya da durum her değiştiğinde çağrılır; dönen işlev izlemeyi bırakır.
+    watch(callback) {
+        this._watchers.add(callback);
+        return () => this._watchers.delete(callback);
+    }
+
+    // Masaüstü kartının ekrandaki yerini veren işlev; kart görünmüyorsa null döndürür.
+    setCardRect(getRect) {
+        this._cardRect = getRect;
+    }
+
+    get _snoozeMinutes() {
+        return Math.min(MAX_SNOOZE_MINUTES, Math.max(MIN_SNOOZE_MINUTES,
+            this._settings.get_int('timex-snooze-minutes')));
+    }
+
+    // Kart masaüstünde yoksa üst çubuktaki kum saatinden büyür.
+    _showAlarm() {
+        this._menu?.close(false);
+        const [x, y] = this.actor.get_transformed_position();
+        const [width, height] = this.actor.get_transformed_size();
+        this._alarm.show(this.snapshot, this._cardRect?.() ?? {x, y, width, height});
+    }
+
+    // Masaüstü kartına tıklanınca: alarmı susturur, yoksa Timer menüsünü açar.
+    activate() {
+        if (this._state === 'alarm')
+            this.stop();
+        else if (this._button?.mapped)
+            this._menu.toggle();
+        else
+            this.togglePause();
+    }
+
     get isAlarming() {
         return this._state === 'alarm';
-    }
-
-    get isTopPanelAlarming() {
-        return this._state === 'alarm' &&
-            Boolean(this._settings?.get_boolean('timex-flash-top-panel'));
-    }
-
-    get topPanelAlarmRules() {
-        if (!this.isTopPanelAlarming || Main.sessionMode.isLocked)
-            return [];
-        return this._pulseOn ? TOP_ALARM_RULES_PULSE : TOP_ALARM_RULES_BRIGHT;
     }
 
     attach(button) {
         this._button = button;
         this._menu = button.menu;
-        button.menu.connectObject('open-state-changed', (_menu, isOpen) => {
-            if (!isOpen)
-                this._menuStatusLabel = null;
-        }, this);
+        button.accessible_name = 'Timer';
+        this._restore();
         this._syncLabel();
+    }
+
+    // Sayaç her değiştiğinde saklanır; oturum nasıl kapanırsa kapansın sonraki oturumda sürer.
+    _save(state = this._state) {
+        const remainingMs = state === 'running'
+            ? Math.max(0, (this._endTimeUs - GLib.get_monotonic_time()) / 1000)
+            : this._remainingSeconds * 1000;
+        this._settings.set_value('timex-saved', new GLib.Variant('(sxx)',
+            packTimer(state, remainingMs, this._totalSeconds, Date.now())));
+    }
+
+    _restore() {
+        const saved = unpackTimer(
+            this._settings.get_value('timex-saved').deepUnpack().map((value, i) => i ? Number(value) : value),
+            Date.now());
+        if (!saved)
+            return;
+        if (saved.state === 'expired') {
+            // Oturum yeni açılmışken alarm çalınmaz, bitiş işlemi (kapatma, uyku) yapılmaz.
+            this._save();
+            if (this._settings.get_boolean('timex-notify')) {
+                Main.notify('Timer — Süre doldu',
+                    `${Math.max(1, Math.round(saved.total / 60))} dakikalık süre siz yokken doldu.`);
+            }
+            return;
+        }
+        this._totalSeconds = saved.total;
+        this._remainingSeconds = Math.ceil(saved.remainingMs / 1000);
+        this._state = saved.state;
+        if (saved.state === 'running') {
+            this._endTimeUs = GLib.get_monotonic_time() + Math.round(saved.remainingMs * 1000);
+            this._startTick();
+        }
     }
 
     start(seconds) {
@@ -133,9 +193,9 @@ export class TimexTimer {
         this._remainingSeconds = total;
         this._endTimeUs = GLib.get_monotonic_time() + total * 1_000_000;
         this._state = 'running';
+        this._save();
         this._startTick();
         this._syncLabel();
-        this._onAlarmChange?.();
     }
 
     pause() {
@@ -145,6 +205,7 @@ export class TimexTimer {
             0, Math.ceil((this._endTimeUs - GLib.get_monotonic_time()) / 1_000_000));
         this._stopTick();
         this._state = 'paused';
+        this._save();
         this._syncLabel();
     }
 
@@ -153,6 +214,7 @@ export class TimexTimer {
             return;
         this._endTimeUs = GLib.get_monotonic_time() + this._remainingSeconds * 1_000_000;
         this._state = 'running';
+        this._save();
         this._startTick();
         this._syncLabel();
     }
@@ -173,10 +235,12 @@ export class TimexTimer {
             this._totalSeconds += delta;
             this._remainingSeconds = Math.max(
                 0, Math.ceil((this._endTimeUs - GLib.get_monotonic_time()) / 1_000_000));
+            this._save();
             this._syncLabel();
         } else if (this._state === 'paused') {
             this._remainingSeconds += delta;
             this._totalSeconds += delta;
+            this._save();
             this._syncLabel();
         } else {
             this.start(delta);
@@ -190,8 +254,8 @@ export class TimexTimer {
         this._totalSeconds = 0;
         this._remainingSeconds = 0;
         this._endTimeUs = 0;
+        this._save();
         this._syncLabel();
-        this._onAlarmChange?.();
     }
 
     _startTick() {
@@ -223,10 +287,10 @@ export class TimexTimer {
 
     _triggerAlarm() {
         this._remainingSeconds = 0;
+        this._save('idle');   // çalan alarm sonraki oturuma taşınmaz
         this._state = 'alarm';
         this._syncLabel();
         this._applyAlarmVisuals();
-        this._onAlarmChange?.();
 
         if (this._settings.get_boolean('timex-sound')) {
             this._playAlarmSound();
@@ -247,15 +311,10 @@ export class TimexTimer {
                     body = `${mins} dakikalık süre doldu. Ekran kilitleniyor.`;
                 else if (action === 'suspend')
                     body = `${mins} dakikalık süre doldu. Uyku moduna geçiliyor.`;
-                Main.notify('Timex — Mola Zamanı!', body);
+                Main.notify('Timer — Mola Zamanı!', body);
             } catch {
                 // Bildirim gösterilemezse çubuk alarmı yine aktif kalır
             }
-        }
-
-        if (this._menu?.isOpen) {
-            this._menu.removeAll();
-            this.fillMenu(this._menu);
         }
 
         this._triggerEndAction(action);
@@ -264,7 +323,7 @@ export class TimexTimer {
     _playAlarmSound() {
         try {
             global.display.get_sound_player()?.play_from_theme(
-                'alarm-clock-elapsed', 'Timex mola alarmı', null);
+                'alarm-clock-elapsed', 'Timer mola alarmı', null);
         } catch {
             // Ses teması yoksa sessizce devam et
         }
@@ -325,10 +384,8 @@ export class TimexTimer {
     }
 
     _syncAlarmState() {
-        if (this._state === 'alarm') {
+        if (this._state === 'alarm')
             this._applyAlarmVisuals();
-            this._onAlarmChange?.();
-        }
     }
 
     _stopPulseTimer() {
@@ -337,11 +394,6 @@ export class TimexTimer {
             this._pulseId = 0;
         }
         this._pulseIntervalMs = 0;
-    }
-
-    _clearTopAlarmClasses() {
-        Main.panel.remove_style_class_name(ALARM_CLASS);
-        Main.panel.remove_style_class_name(ALARM_PULSE_CLASS);
     }
 
     _restoreBottomPanel(dtpPanel, entry) {
@@ -373,18 +425,7 @@ export class TimexTimer {
             this._restoreBottomPanel(dtpPanel, entry);
     }
 
-    _applyPulseFrame(flashTop, flashBottom) {
-        if (flashTop) {
-            Main.panel.add_style_class_name(ALARM_CLASS);
-            if (this._pulseOn)
-                Main.panel.add_style_class_name(ALARM_PULSE_CLASS);
-            else
-                Main.panel.remove_style_class_name(ALARM_PULSE_CLASS);
-            this._onAlarmChange?.();
-        } else {
-            this._clearTopAlarmClasses();
-        }
-
+    _applyPulseFrame(flashBottom) {
         if (flashBottom) {
             const currentPanels = this._getBottomPanels();
             const currentSet = new Set(currentPanels);
@@ -425,27 +466,26 @@ export class TimexTimer {
 
     _applyAlarmVisuals() {
         if (this._state !== 'alarm' || Main.sessionMode.isLocked) {
+            this._alarm.destroy();
             this._clearAlarmVisuals();
             return;
         }
 
-        const flashTop = this._settings.get_boolean('timex-flash-top-panel');
+        if (this._settings.get_boolean('timex-fullscreen'))
+            this._showAlarm();
+        else
+            this._alarm.hide();
+
         const flashBottom = this._settings.get_boolean('timex-flash-bottom-panel');
         const speedKey = this._settings.get_string('timex-flash-speed');
         const intervalMs = FLASH_SPEED_MS[speedKey] ?? FLASH_SPEED_MS.normal;
 
-        if (!flashTop)
-            this._clearTopAlarmClasses();
-        if (!flashBottom)
-            this._clearBottomAlarmPanels();
-
-        if (!flashTop && !flashBottom) {
+        this._applyPulseFrame(flashBottom);
+        if (!flashBottom) {
             this._stopPulseTimer();
             this._pulseOn = false;
             return;
         }
-
-        this._applyPulseFrame(flashTop, flashBottom);
 
         if (this._pulseId && this._pulseIntervalMs !== intervalMs)
             this._stopPulseTimer();
@@ -456,13 +496,10 @@ export class TimexTimer {
                 if (this._state !== 'alarm' || Main.sessionMode.isLocked) {
                     this._pulseId = 0;
                     this._pulseIntervalMs = 0;
-                    this._onAlarmChange?.();
                     return GLib.SOURCE_REMOVE;
                 }
                 this._pulseOn = !this._pulseOn;
-                this._applyPulseFrame(
-                    this._settings.get_boolean('timex-flash-top-panel'),
-                    this._settings.get_boolean('timex-flash-bottom-panel'));
+                this._applyPulseFrame(this._settings.get_boolean('timex-flash-bottom-panel'));
                 return GLib.SOURCE_CONTINUE;
             });
         }
@@ -471,7 +508,7 @@ export class TimexTimer {
     _clearAlarmVisuals() {
         this._stopPulseTimer();
         this._pulseOn = false;
-        this._clearTopAlarmClasses();
+        this._alarm.hide();
         this._clearBottomAlarmPanels();
         this._stopSoundRepeat();
     }
@@ -479,7 +516,6 @@ export class TimexTimer {
     syncSession() {
         this._applyAlarmVisuals();
         this._syncSoundRepeat();
-        this._onAlarmChange?.();
     }
 
     syncPanels() {
@@ -488,149 +524,77 @@ export class TimexTimer {
     }
 
     _syncLabel() {
-        if (this._state === 'idle')
-            this.label.text = 'Timex';
-        else if (this._state === 'running')
-            this.label.text = `Timex ${formatRemaining(this._remainingSeconds)}`;
-        else if (this._state === 'paused')
-            this.label.text = `Timex ⏸ ${formatRemaining(this._remainingSeconds)}`;
+        const ringing = this._state === 'alarm';
+        this.label.text = ringing ? 'Mola!' : '';
+        this.label.visible = ringing;
+        if (ringing)
+            this._button?.add_style_class_name('atolye-timex-ringing');
         else
-            this.label.text = 'Timex · Mola!';
+            this._button?.remove_style_class_name('atolye-timex-ringing');
 
-        if (this._button) {
-            this._button.remove_style_class_name('atolye-timex-active');
-            this._button.remove_style_class_name('atolye-timex-paused');
-            this._button.remove_style_class_name('atolye-timex-ringing');
-            if (this._state === 'running')
-                this._button.add_style_class_name('atolye-timex-active');
-            else if (this._state === 'paused')
-                this._button.add_style_class_name('atolye-timex-paused');
-            else if (this._state === 'alarm')
-                this._button.add_style_class_name('atolye-timex-ringing');
-        }
+        if (this._menu?.isOpen)
+            this._syncMenu();
+        this._watchers.forEach(callback => callback());
+    }
 
-        if (this._menuStatusLabel) {
-            if (this._state === 'running')
-                this._menuStatusLabel.text = `Kalan süre: ${formatRemaining(this._remainingSeconds)}`;
-            else if (this._state === 'paused')
-                this._menuStatusLabel.text = `Duraklatıldı: ${formatRemaining(this._remainingSeconds)}`;
-        }
+    _syncMenu() {
+        this._view?.sync();
+        if (this._logoutItem)
+            this._logoutItem.visible = this._state === 'alarm';
     }
 
     fillMenu(menu) {
-        this._menuStatusLabel = null;
-        const snoozeMins = Math.min(MAX_SNOOZE_MINUTES, Math.max(MIN_SNOOZE_MINUTES,
-            this._settings.get_int('timex-snooze-minutes')));
-
-        if (this._state === 'alarm') {
-            const header = new PopupMenu.PopupMenuItem(
-                'Süre doldu — Mola zamanı!', {reactive: false, can_focus: false});
-            header.add_style_class_name('atolye-timex-alarm-header');
-            menu.addMenuItem(header);
-            menu.addAction('Alarmı Kapat', () => this.stop());
-            menu.addAction(`+${snoozeMins} dk Ertele`, () => this.start(snoozeMins * 60));
-            try {
-                const actions = SystemActions.getDefault();
-                actions.forceUpdate();
-                if (actions.can_logout)
-                    menu.addAction('Oturumu Kapat…', () => actions.activateLogout());
-            } catch {
-                // Sistem eylemleri kullanılamıyorsa atla
+        menu.box.add_style_class_name('atolye-timer-menu');
+        const section = new PopupMenu.PopupMenuSection();
+        const more = new PopupMenu.PopupMenuSection();
+        const view = new TimerView({
+            getState: () => this.snapshot,
+            presets: PRESET_MINUTES,
+            minutes: Math.min(MAX_MINUTES, Math.max(MIN_MINUTES,
+                this._settings.get_int('timex-custom-minutes'))),
+            maxMinutes: MAX_MINUTES,
+            stepMinutes: this._snoozeMinutes,
+            actions: {
+                start: minutes => this.start(minutes * 60),
+                startCustom: minutes => {
+                    this._settings.set_int('timex-custom-minutes', minutes);
+                    this.start(minutes * 60);
+                },
+                restart: () => this.start(this._totalSeconds),
+                add: minutes => this.addMinutes(minutes),
+                stop: () => this.stop(),
+                togglePause: () => this.togglePause(),
+                more: () => (more.actor.visible = !more.actor.visible),
+            },
+        });
+        this._view = view;
+        this._logoutItem = null;
+        view.actor.connect('destroy', () => {
+            if (this._view === view) {
+                this._view = null;
+                this._logoutItem = null;
             }
-            menu.addMenuItem(new PopupMenu.PopupSeparatorMenuItem('Yeni Süre Başlat'));
-        } else if (this._state === 'running' || this._state === 'paused') {
-            const text = this._state === 'running'
-                ? `Kalan süre: ${formatRemaining(this._remainingSeconds)}`
-                : `Duraklatıldı: ${formatRemaining(this._remainingSeconds)}`;
-            const statusItem = new PopupMenu.PopupMenuItem(text, {reactive: false, can_focus: false});
-            statusItem.add_style_class_name('atolye-timex-status');
-            this._menuStatusLabel = statusItem.label;
-            menu.addMenuItem(statusItem);
-            menu.addAction(this._state === 'running' ? 'Duraklat' : 'Devam Et', () => this.togglePause());
-            menu.addAction(`+${snoozeMins} dk Ekle`, () => this.addMinutes(snoozeMins));
-            menu.addAction('Durdur ve Sıfırla', () => this.stop());
-            menu.addMenuItem(new PopupMenu.PopupSeparatorMenuItem('Yeni Süre Başlat'));
-        } else {
-            menu.addMenuItem(new PopupMenu.PopupSeparatorMenuItem('Mola Zamanlayıcısı'));
+        });
+        section.box.add_child(view.actor);
+        menu.addMenuItem(section);
+
+        try {
+            const actions = SystemActions.getDefault();
+            actions.forceUpdate();
+            if (actions.can_logout)
+                this._logoutItem = menu.addAction('Oturumu Kapat…', () => actions.activateLogout());
+        } catch {
+            // Sistem eylemleri kullanılamıyorsa atla
         }
 
-        for (const mins of PRESET_MINUTES) {
-            const item = menu.addAction(`${mins} dk`, () => this.start(mins * 60));
-            if ((this._state === 'running' || this._state === 'paused') &&
-                this._totalSeconds === mins * 60)
-                item.setOrnament(PopupMenu.Ornament.DOT);
-        }
+        this._fillMore(more);
+        more.actor.visible = false;
+        menu.addMenuItem(more);
+        this._syncMenu();
+    }
 
-        menu.addMenuItem(new PopupMenu.PopupSeparatorMenuItem('Özel Süre'));
-        const customItem = new PopupMenu.PopupBaseMenuItem({reactive: false, can_focus: false});
-        const row = new St.BoxLayout({
-            style_class: 'atolye-timex-custom-row',
-            x_expand: true,
-            y_align: Clutter.ActorAlign.CENTER,
-        });
-
-        let value = Math.min(MAX_MINUTES, Math.max(MIN_MINUTES,
-            this._settings.get_int('timex-custom-minutes')));
-
-        const minusBtn = new St.Button({
-            label: '−',
-            style_class: 'atolye-timex-step-btn',
-            can_focus: true,
-        });
-        const entry = new St.Entry({
-            text: String(value),
-            hint_text: 'dk',
-            style_class: 'atolye-timex-entry',
-            can_focus: true,
-        });
-        const unitLabel = new St.Label({
-            text: 'dk',
-            style_class: 'atolye-timex-unit',
-            y_align: Clutter.ActorAlign.CENTER,
-        });
-        const plusBtn = new St.Button({
-            label: '+',
-            style_class: 'atolye-timex-step-btn',
-            can_focus: true,
-        });
-        const startBtn = new St.Button({
-            label: 'Başlat',
-            style_class: 'atolye-timex-start-btn',
-            can_focus: true,
-        });
-
-        const readMinutes = () => {
-            const parsed = Number.parseInt(entry.text.trim(), 10);
-            if (!Number.isFinite(parsed))
-                return value;
-            return Math.min(MAX_MINUTES, Math.max(MIN_MINUTES, parsed));
-        };
-        const setMinutes = next => {
-            value = Math.min(MAX_MINUTES, Math.max(MIN_MINUTES, next));
-            entry.text = String(value);
-        };
-        const startCustom = () => {
-            const mins = readMinutes();
-            value = mins;
-            this._settings.set_int('timex-custom-minutes', mins);
-            this.start(mins * 60);
-            menu.close();
-        };
-
-        minusBtn.connect('clicked', () => setMinutes(readMinutes() - 1));
-        plusBtn.connect('clicked', () => setMinutes(readMinutes() + 1));
-        entry.clutter_text.connect('activate', startCustom);
-        startBtn.connect('clicked', startCustom);
-
-        row.add_child(minusBtn);
-        row.add_child(entry);
-        row.add_child(unitLabel);
-        row.add_child(plusBtn);
-        row.add_child(startBtn);
-        customItem.add_child(row);
-        menu.addMenuItem(customItem);
-
-        menu.addMenuItem(new PopupMenu.PopupSeparatorMenuItem());
+    // Üç nokta düğmesinin açtığı satırlar
+    _fillMore(menu) {
         const soundItem = new PopupMenu.PopupSwitchMenuItem(
             'Alarm sesi', this._settings.get_boolean('timex-sound'));
         soundItem.connect('toggled', (_item, state) =>
@@ -646,7 +610,7 @@ export class TimexTimer {
             menu.addMenuItem(hintItem);
         }
 
-        menu.addAction('Timex Ayarları…', () => {
+        menu.addAction('Timer Ayarları…', () => {
             Main.overview.hide();
             try {
                 Gio.Subprocess.new(['atolye', '--page', 'timex'], Gio.SubprocessFlags.NONE);
@@ -658,13 +622,18 @@ export class TimexTimer {
 
     destroy() {
         this._settings?.disconnectObject(this);
-        this._menu?.disconnectObject(this);
+        // Bilgisayar uyuduysa sayaç durmuştu; bitiş anı güncel kalan süreyle yenilenir.
+        if (this._state === 'running')
+            this._save();
         this._stopTick();
+        this._alarm.destroy();
         this._clearAlarmVisuals();
-        this._menuStatusLabel = null;
+        this._cardRect = null;
+        this._watchers.clear();
+        this._view = null;
+        this._logoutItem = null;
         this._menu = null;
         this._button = null;
         this._settings = null;
-        this._onAlarmChange = null;
     }
 }

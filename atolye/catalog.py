@@ -206,22 +206,22 @@ PAGES = (
             switch(GNOME_TERMINAL, "confirm-close", "Kapatırken sor"),
         )),
     )),
-    Page("timex", "Timex", "alarm-symbolic", (
+    Page("timex", "Timer", "alarm-symbolic", (
         Group("Genel", (
-            switch(MAC_SCHEMA, "show-timex", "Üst çubukta Timex'i göster",
-                   "Pencere menüsünün yanında mola ve çalışma zamanlayıcısı"),
+            switch(MAC_SCHEMA, "show-timex", "Üst çubukta Timer'ı göster",
+                   "Klasör simgesinin yanında mola ve çalışma zamanlayıcısı"),
             Item("spin", MAC_SCHEMA, "timex-custom-minutes", "Varsayılan özel süre (dakika)",
                  "Menüdeki özel süre kutusunun başlangıç değeri", range=(1, 720, 1, 0)),
             Item("spin", MAC_SCHEMA, "timex-snooze-minutes", "Erteleme süresi (dakika)",
                  "Alarm çalarken erteleme ve süre ekleme miktarı", range=(1, 60, 1, 0)),
-        ), "Üst çubuktaki Timex menüsünden hızlı geri sayım başlatabilirsiniz. "
+        ), "Üst çubuktaki Timer menüsünden hızlı geri sayım başlatabilirsiniz. "
            "Mac üst çubuğu bileşeni açıkken görünür."),
-        Group("Panel Alarmı ve Bildirim", (
-            switch(MAC_SCHEMA, "timex-flash-top-panel", "Üst panel kırmızı yanıp sönsün",
-                   "Süre bitince üst çubuk alarm gibi kırmızı yanıp söner"),
+        Group("Alarm ve Bildirim", (
+            switch(MAC_SCHEMA, "timex-fullscreen", "Ekranı kapla",
+                   "Süre bitince Timer kartı büyüyüp ekranı kaplar"),
             switch(MAC_SCHEMA, "timex-flash-bottom-panel", "Alt panel (Dock) kırmızı yanıp sönsün",
                    "Süre bitince alt panel alarm gibi kırmızı yanıp söner"),
-            choice(MAC_SCHEMA, "timex-flash-speed", "Yanıp sönme hızı",
+            choice(MAC_SCHEMA, "timex-flash-speed", "Alt panelin yanıp sönme hızı",
                    ("slow", "Yavaş"),
                    ("normal", "Normal"),
                    ("fast", "Hızlı (Acil alarm)")),
@@ -245,7 +245,7 @@ PAGES = (
     Page("widgets", "Widget", "view-grid-symbolic", (
         Group("Genel", (
             switch(MAC_SCHEMA, "show-widgets", "Masaüstünde widget'ları göster",
-                   "Takvim, analog saat, fotoğraf, hava durumu ve internet radyosu kartları"),
+                   "Takvim, analog saat, fotoğraf, hava durumu, internet radyosu ve Timer kartları"),
             switch(MAC_SCHEMA, "widgets-locked", "Widget'ları kilitle",
                    "Açıkken taşıma ve boyutlandırma kapatılır; tıklamalar ilgili uygulamayı açar"),
             choice(MAC_SCHEMA, "widgets-position", "Varsayılan konum",
@@ -286,6 +286,12 @@ PAGES = (
                  "Yükseklik aynı oranda değişir", range=(240, 640, 10, 0)),
         ), "Posta kodu zippopotam.us ile konuma çevrilir, tahmin open-meteo.com'dan alınır. "
            "Posta kodu boşken internete bağlanılmaz."),
+        Group("Timer", (
+            switch(MAC_SCHEMA, "show-widget-timer", "Timer widget'ını göster",
+                   "Süre kurulunca masaüstünde belirir, süre iptal edilince kaybolur"),
+            Item("spin", MAC_SCHEMA, "widget-timer-size", "Boyut (piksel)",
+                 "Genişlik ve yükseklik aynı oranda değişir", range=(120, 420, 10, 0)),
+        )),
         Group("İnternet Radyosu", (
             switch(MAC_SCHEMA, "show-widget-radio", "İnternet radyosu widget'ını göster",
                    "Kapatınca çalan yayın da durur"),
@@ -378,8 +384,10 @@ COMPONENT_PAGES = (
         Group("Üst Çubuk", (
             Item("spin", MAC_SCHEMA, "bar-opacity", "Üst çubuk opaklığı",
                  "0 saydam, 1 opak", range=(0, 1, 0.05, 2)),
-            switch(MAC_SCHEMA, "show-app-menus", "Uygulama menüleri",
-                   "Etkin uygulama adı, Dosya, Görünüm, Git ve Pencere"),
+            switch(MAC_SCHEMA, "show-phone", "Telefon",
+                   "Klasör simgesinin yanında telefonun bildirimleri ve dosyaları"),
+            switch(MAC_SCHEMA, "show-github", "GitHub",
+                   "Zamanlayıcının yanında GitHub depolarının listesi"),
             switch(MAC_SCHEMA, "show-wifi", "Wi-Fi"),
             switch(MAC_SCHEMA, "show-battery", "Pil"),
             switch(IFACE, "show-battery-percentage", "Pil yüzdesini göster"),
@@ -394,7 +402,7 @@ COMPONENT_PAGES = (
                      ("clock", "Tarih ve saat"),
                  )),
         ), switch=(MAC, "Mac üst çubuğunu kullan",
-                   "Sistem menüsü, etkin uygulama, Spotlight ve Denetim Merkezi")),
+                   "Klasör menüsü, Timer, Spotlight ve Denetim Merkezi")),
         Group("Üst Çubuk Simge Aralığı", (
             Item("spin", TOPBAR_SCHEMA, "icon-spacing", "Durum simgelerinin arası (piksel)",
                  "0 iken simgeler bitişik durur", range=(0, 60, 1, 0)),

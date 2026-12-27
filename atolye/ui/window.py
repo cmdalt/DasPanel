@@ -25,6 +25,7 @@ WIDGET_RESET_KEYS = (
     "widget-photo-width", "widget-photo-height",
     "widget-weather-x", "widget-weather-y", "widget-weather-width",
     "widget-radio-x", "widget-radio-y", "widget-radio-width",
+    "widget-timer-x", "widget-timer-y", "widget-timer-size",
 )
 
 

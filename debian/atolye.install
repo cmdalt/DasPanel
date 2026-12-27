@@ -2,6 +2,7 @@ atolye/*.py usr/share/atolye/atolye
 atolye/ui/*.py usr/share/atolye/atolye/ui
 bin/atolye usr/bin
 libexec/atolye-boot usr/libexec
+libexec/atolye-phone usr/libexec
 data/org.atolye.Atolye.desktop usr/share/applications
 data/org.atolye.Atolye.metainfo.xml usr/share/metainfo
 data/org.atolye.Atolye.svg usr/share/icons/hicolor/scalable/apps

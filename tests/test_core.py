@@ -166,10 +166,12 @@ class ShellBuild(unittest.TestCase):
         self.assertIn("_placeShowAppsIcon", taskbar_src)
         self.assertIn("atolye-show-apps-index", taskbar_src)
         mac = settings.get_settings(components.MAC.schema)
-        for key in ("show-app-menus", "show-timex", "timex-sound", "timex-custom-minutes",
-                    "timex-snooze-minutes", "timex-flash-top-panel", "timex-flash-bottom-panel",
+        for key in ("show-phone", "show-github", "github-user", "show-timex", "timex-sound", "timex-custom-minutes",
+                    "timex-snooze-minutes", "timex-fullscreen", "timex-flash-bottom-panel",
                     "timex-flash-speed", "timex-sound-repeat", "timex-notify", "timex-end-action",
                     "show-dock-extras", "show-widgets",
+                    "show-widget-timer", "widget-timer-size",
+                    "widget-timer-x", "widget-timer-y",
                     "show-widget-calendar", "show-widget-clock", "show-widget-photo",
                     "widget-photo", "widgets-position", "widgets-locked",
                     "widget-calendar-size", "widget-clock-size",
@@ -193,7 +195,7 @@ class ShellBuild(unittest.TestCase):
         self.assertFalse(mac.get_default_value("timex-sound").unpack())
         self.assertEqual(mac.get_default_value("timex-custom-minutes").unpack(), 1)
         self.assertEqual(mac.get_default_value("timex-snooze-minutes").unpack(), 5)
-        self.assertTrue(mac.get_default_value("timex-flash-top-panel").unpack())
+        self.assertTrue(mac.get_default_value("timex-fullscreen").unpack())
         self.assertFalse(mac.get_default_value("timex-flash-bottom-panel").unpack())
         self.assertEqual(mac.get_default_value("timex-flash-speed").unpack(), "fast")
         self.assertFalse(mac.get_default_value("timex-sound-repeat").unpack())
@@ -202,7 +204,7 @@ class ShellBuild(unittest.TestCase):
         timex_page = next(p for p in catalog.PAGES if p.name == "timex")
         timex_keys = {item.key for group in timex_page.groups for item in group.items}
         for key in ("show-timex", "timex-custom-minutes", "timex-snooze-minutes",
-                    "timex-flash-top-panel", "timex-flash-bottom-panel", "timex-flash-speed",
+                    "timex-fullscreen", "timex-flash-bottom-panel", "timex-flash-speed",
                     "timex-sound", "timex-sound-repeat", "timex-notify", "timex-end-action"):
             self.assertIn(key, timex_keys)
         widgets_page = next(p for p in catalog.PAGES if p.name == "widgets")
@@ -211,7 +213,8 @@ class ShellBuild(unittest.TestCase):
                     "show-widget-calendar", "widget-calendar-size",
                     "show-widget-clock", "widget-clock-size",
                     "show-widget-photo", "widget-photo",
-                    "widget-photo-width", "widget-photo-height"):
+                    "widget-photo-width", "widget-photo-height",
+                    "show-widget-timer", "widget-timer-size"):
             self.assertIn(key, widgets_keys)
         component_keys = {item.key for p in catalog.COMPONENT_PAGES for g in p.groups for item in g.items}
         self.assertNotIn("show-timex", component_keys)
@@ -223,11 +226,17 @@ class ShellBuild(unittest.TestCase):
         self.assertIn("DOCK_HOLD_FLAG", timex_src)
         self.assertIn("activateLogout", timex_src)
         self.assertIn("timex-end-action", timex_src)
-        self.assertIn("topPanelAlarmRules", timex_src)
-        self.assertIn("TOP_ALARM_RULES_BRIGHT", timex_src)
+        self.assertIn("./timer-alarm.js", timex_src)
+        self.assertTrue((mac_dir / "timer-alarm.js").is_file())
+        self.assertIn("./timer-view.js", timex_src)
+        self.assertTrue((mac_dir / "timer-view.js").is_file())
+        self.assertIn("atolye-mac-timer-symbolic.svg", timex_src)
+        self.assertTrue((mac_dir / "icons" / "atolye-mac-timer-symbolic.svg").is_file())
         mac_ext_src = (mac_dir / "extension.js").read_text(encoding="utf-8")
         self.assertIn("atolye-mac-timex", mac_ext_src)
-        self.assertIn("topPanelAlarmRules", mac_ext_src)
+        self.assertTrue((mac_dir / "phone-menu.js").is_file())
+        self.assertTrue((mac_dir / "phone-notifications.js").is_file())
+        self.assertTrue((mac_dir / "icons" / "atolye-mac-phone-symbolic.svg").is_file())
         widgets_src = (mac_dir / "widgets.js").read_text(encoding="utf-8")
         self.assertIn("global.display.connectObject(\n            'workareas-changed'", widgets_src)
         self.assertIn("global.display.disconnectObject(this);", widgets_src)
@@ -245,13 +254,45 @@ class ShellBuild(unittest.TestCase):
             widgets_src,
         )
         mac_css = (mac_dir / "stylesheet.css").read_text(encoding="utf-8")
-        self.assertIn("atolye-timex-alarm", mac_css)
+        self.assertNotIn("atolye-timex-alarm", mac_css)
         self.assertIn("atolye-timex-dock-alarm", mac_css)
         self.assertIn("box-shadow: none;", mac_css)
         self.assertNotIn("0 8px 24px rgba(0,0,0,0.28)", mac_css)
         self.assertNotIn("0 14px 34px rgba(0,0,0,0.42)", mac_css)
         topbar_src = (self.root / components.TOPBAR.uuid / "extension.js").read_text(encoding="utf-8")
         self.assertIn("'timex'", topbar_src)
+
+    def test_github_repos(self):
+        self.assertTrue((self.root / components.MAC.uuid / "icons" / "atolye-mac-github-symbolic.svg").is_file())
+        script = """
+            const G = await import('%s');
+            const now = Date.parse('2026-12-27T12:00:00Z');
+            const repos = G.parseRepos([
+                {name: 'eski', html_url: 'https://github.com/a/eski', pushed_at: '2025-11-01T00:00:00Z',
+                    archived: true},
+                {name: 'yeni', html_url: 'https://github.com/a/yeni', pushed_at: '2026-12-27T10:00:00Z',
+                    private: true, language: 'Python', stargazers_count: 2},
+                {name: 'bos', html_url: 'https://github.com/a/bos', pushed_at: null},
+                {name: 'kotu', html_url: 'file:///etc/passwd'},
+            ]);
+            print(JSON.stringify([
+                repos.map(r => r.name), repos[0].private,
+                repos.map(r => G.describeRepo(r, now)),
+                ['ghp_x', 'github_pat_x', 'ghost', 'github'].map(G.isToken),
+                G.timeAgo(now, now),
+            ]));
+        """ % (self.root / components.MAC.uuid / "github.js").as_uri()
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "test.js"
+            path.write_text(script, encoding="utf-8")
+            done = subprocess.run(("gjs", "-m", str(path)), capture_output=True, text=True, timeout=30)
+        if "Soup" in done.stderr and "Typelib" in done.stderr:
+            self.skipTest("libsoup yok")
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual(json.loads(done.stdout), [
+            ["yeni", "eski", "bos"], True,
+            ["Python · ★ 2 · 2 saat önce", "Arşiv · 1 yıl önce", ""],
+            [True, True, False, False], "az önce"])
 
     def test_weather_widget(self):
         mac = settings.get_settings(components.MAC.schema)
@@ -289,6 +330,33 @@ class ShellBuild(unittest.TestCase):
         self.assertEqual(json.loads(done.stdout), [
             "İstanbul", "Düzce", None, None, "SW1A", "1012", "10115",
             "weather-clear-night-symbolic", "Yağmurlu", 1])
+
+    @unittest.skipUnless(shutil.which("gjs"), "gjs yok")
+    def test_timer_survives_the_session(self):
+        mac = settings.get_settings(components.MAC.schema)
+        self.assertEqual(mac.get_default_value("timex-saved").unpack(), ("idle", 0, 0))
+        script = """
+            const {packTimer: pack, unpackTimer: unpack} = await import('%s');
+            const now = 1800000000000;
+            const running = pack('running', 600000, 900, now);
+            const paused = pack('paused', 90000, 900, now);
+            print(JSON.stringify([
+                unpack(running, now + 60000), unpack(running, now + 600000),
+                unpack(running, now - 86400000), unpack(paused, now + 86400000),
+                unpack(pack('idle', 0, 0, now), now), unpack(pack('alarm', 0, 900, now), now),
+            ]));
+        """ % (self.root / components.MAC.uuid / "timer-state.js").as_uri()
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "test.js"
+            path.write_text(script, encoding="utf-8")
+            done = subprocess.run(("gjs", "-m", str(path)), capture_output=True, text=True, timeout=30)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual(json.loads(done.stdout), [
+            {"state": "running", "remainingMs": 540000, "total": 900},
+            {"state": "expired", "remainingMs": 0, "total": 900},
+            {"state": "running", "remainingMs": 900000, "total": 900},   # saat geri alınmış
+            {"state": "paused", "remainingMs": 90000, "total": 900},
+            None, None])
 
     def test_radio_stations(self):
         mac = settings.get_settings(components.MAC.schema)

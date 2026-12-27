@@ -16,22 +16,33 @@
       <summary>Üst panelin opaklığı</summary>
     </key>
     <key name="show-start" type="b"><default>true</default><summary>Başlat düğmesi</summary></key>
-    <key name="show-app-menus" type="b"><default>true</default><summary>Etkin uygulama ve Dosya, Görünüm, Git, Pencere menüleri</summary></key>
-    <key name="show-timex" type="b"><default>true</default><summary>Üst çubukta Timex mola zamanlayıcısı</summary></key>
-    <key name="timex-sound" type="b"><default>false</default><summary>Timex süresi dolunca alarm sesi çal</summary></key>
+    <key name="show-phone" type="b"><default>true</default><summary>Üst çubukta telefon menüsü</summary></key>
+    <key name="show-github" type="b"><default>true</default><summary>Üst çubukta GitHub menüsü</summary></key>
+    <key name="github-user" type="s"><default>''</default><summary>Depoları gösterilen GitHub hesabı</summary></key>
+    <key name="phone-address" type="s"><default>''</default><summary>En son elle bağlanılan telefonun adresi</summary></key>
+    <key name="phone-notifications" type="as">
+      <default>[]</default>
+      <summary>Bildirimleri bilgisayarda gösterilen telefonların ağdaki adları</summary>
+    </key>
+    <key name="show-timex" type="b"><default>true</default><summary>Üst çubukta Timer mola zamanlayıcısı</summary></key>
+    <key name="timex-sound" type="b"><default>false</default><summary>Timer süresi dolunca alarm sesi çal</summary></key>
     <key name="timex-custom-minutes" type="i">
       <range min="1" max="720"/>
       <default>1</default>
-      <summary>Timex özel süre varsayılanı (dakika)</summary>
+      <summary>Timer özel süre varsayılanı (dakika)</summary>
+    </key>
+    <key name="timex-saved" type="(sxx)">
+      <default>('idle', 0, 0)</default>
+      <summary>Sonraki oturumda sürecek sayaç: durum, bitiş anı (ms) ya da kalan saniye, toplam saniye</summary>
     </key>
     <key name="timex-snooze-minutes" type="i">
       <range min="1" max="60"/>
       <default>5</default>
       <summary>Erteleme ve süre ekleme miktarı (dakika)</summary>
     </key>
-    <key name="timex-flash-top-panel" type="b">
+    <key name="timex-fullscreen" type="b">
       <default>true</default>
-      <summary>Süre bitince üst panel kırmızı yanıp sönsün</summary>
+      <summary>Süre bitince Timer kartı büyüyüp ekranı kaplasın</summary>
     </key>
     <key name="timex-flash-bottom-panel" type="b">
       <default>false</default>
@@ -118,6 +129,20 @@
     <key name="widget-radio-y" type="i">
       <default>52</default>
       <summary>İnternet radyosu widget Y konumu (-1: otomatik)</summary>
+    </key>
+    <key name="show-widget-timer" type="b"><default>true</default><summary>Timer kuruluyken masaüstünde kadranını göster</summary></key>
+    <key name="widget-timer-size" type="i">
+      <range min="120" max="420"/>
+      <default>240</default>
+      <summary>Timer widget boyutu (mantıksal piksel)</summary>
+    </key>
+    <key name="widget-timer-x" type="i">
+      <default>-1</default>
+      <summary>Timer widget X konumu (-1: otomatik)</summary>
+    </key>
+    <key name="widget-timer-y" type="i">
+      <default>-1</default>
+      <summary>Timer widget Y konumu (-1: otomatik)</summary>
     </key>
     <key name="widgets-position" type="s">
       <choices><choice value='left'/><choice value='right'/></choices>
