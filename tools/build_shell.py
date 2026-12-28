@@ -184,6 +184,9 @@ def build_panel(output):
     replace(script, "if (SETTINGS.get_boolean('prefs-opened'))",
             "if (SETTINGS?.get_boolean('prefs-opened'))")
     replace(target / "appIcons.js", "_('Dash to Panel Settings')", "'Panel ayarları'")
+    # Önizleme penceresi buzlu camdır; başlığın kendi zemini camı örterdi.
+    replace(target / "windowPreview.js", "this._getBackgroundColor(HEADER_COLOR_OFFSET, 1)",
+            "this._getBackgroundColor(HEADER_COLOR_OFFSET, 0)")
     merge_top_bar(target)
     dodge_floating_dock(target)
     draggable_show_apps(target)
@@ -191,7 +194,7 @@ def build_panel(output):
 
 
 def add_merged_key(target):
-    """Varsayılan düzen macOS'tur: üstte ince menü çubuğu, altta yüzen cam Dock."""
+    """Varsayılan düzen macOS'tur: üstte ince menü çubuğu, altta zeminsiz Dock."""
     schema = target / "schemas/org.gnome.shell.extensions.dash-to-panel.gschema.xml"
     replace(schema,
             '    <key type="b" name="stockgs-keep-top-panel">\n      <default>false</default>\n',
@@ -221,7 +224,7 @@ def add_merged_key(target):
         ('    <key type="b" name="trans-use-custom-opacity">\n      <default>false</default>\n',
          '    <key type="b" name="trans-use-custom-opacity">\n      <default>true</default>\n'),
         ('    <key type="d" name="trans-panel-opacity">\n      <default>0.4</default>\n',
-         '    <key type="d" name="trans-panel-opacity">\n      <default>0.45</default>\n'),
+         '    <key type="d" name="trans-panel-opacity">\n      <default>0.0</default>\n'),
         ('    <key type="b" name="trans-use-custom-bg">\n      <default>false</default>\n',
          '    <key type="b" name="trans-use-custom-bg">\n      <default>true</default>\n'),
         ('    <key type="s" name="trans-bg-color">\n      <default>"#000"</default>\n',

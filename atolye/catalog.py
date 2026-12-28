@@ -374,7 +374,7 @@ COMPONENT_PAGES = (
             switch(PANEL, "intellihide", "Dock'u otomatik gizle ve göster",
                    "Yalnızca bir pencere Dock'un alanına girdiğinde gizlenir"),
             Item("spin", PANEL, "trans-panel-opacity", "Opaklık",
-                 "0 saydam, 1 opak", range=(0, 1, 0.05, 2)),
+                 "0 zeminsiz, 1 opak", range=(0, 1, 0.05, 2)),
             switch(PANEL, "show-running-apps", "Açık uygulama göstergeleri",
                    "Çalışan uygulamaları Dock'ta göster"),
             switch(MAC_SCHEMA, "show-dock-extras", "İndirilenler ve Çöp Kutusu",
@@ -392,7 +392,7 @@ COMPONENT_PAGES = (
     Page("top-panel", "Top Panel", "focus-top-bar-symbolic", (
         Group("Üst Çubuk", (
             Item("spin", MAC_SCHEMA, "bar-opacity", "Üst çubuk opaklığı",
-                 "0 saydam, 1 opak", range=(0, 1, 0.05, 2)),
+                 "0 zeminsiz, 1 opak", range=(0, 1, 0.05, 2)),
             switch(MAC_SCHEMA, "show-phone", "Telefon",
                    "Klasör simgesinin yanında telefonun bildirimleri ve dosyaları"),
             switch(MAC_SCHEMA, "show-github", "GitHub",

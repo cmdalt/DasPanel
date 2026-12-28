@@ -16,7 +16,7 @@ import {InjectionManager} from 'resource:///org/gnome/shell/extensions/extension
 import {ExtensionState} from 'resource:///org/gnome/shell/misc/extensionUtils.js';
 
 import {GuardedExtension} from './guard.js';
-import {FrostedBar, FrostedCalendar} from './frost.js';
+import {FrostedBar, FrostedMenus} from './frost.js';
 import {GitHub} from './github.js';
 import {fillGithubMenu} from './github-menu.js';
 import {Phones} from './phone.js';
@@ -186,7 +186,7 @@ class TopBar {
         const panel = Main.panel;
         panel.add_style_class_name('atolye-mac-bar');
         this._frost = new FrostedBar();
-        this._calendarFrost = new FrostedCalendar();
+        this._menuFrost = new FrostedMenus();
 
         // Sol üstteki klasör simgesi; klasörleri ve çöp kutusunu açar
         const logoIcon = new St.Icon({
@@ -369,7 +369,11 @@ class TopBar {
 
     _applyStyle() {
         const rules = [];
-        this._frost.shown = !mergedPanel() && !Main.overview.visible && !Main.sessionMode.isLocked;
+        // Opaklık sıfırsa çubuğun zemini yoktur; bulanıklık da çizilmez.
+        const bare = this._settings.get_boolean('custom-opacity') &&
+            this._settings.get_double('bar-opacity') === 0;
+        this._frost.shown = !bare && !mergedPanel() && !Main.overview.visible &&
+            !Main.sessionMode.isLocked;
         if (mergedPanel()) {
             this._setStyle('');
             return;
@@ -408,7 +412,7 @@ class TopBar {
             }
         }
         this._frost.destroy();
-        this._calendarFrost.destroy();
+        this._menuFrost.destroy();
         this._phoneNotifications.destroy();
         this._phones.destroy();
         this._github.destroy();
@@ -851,8 +855,11 @@ class DockExtras {
             this._icons.forEach(icon => icon.get_parent().set_style(style));
         };
         this._panelSettings.connectObject('changed::appicon-margin', sync,
-            'changed::appicon-padding', sync, this);
+            'changed::appicon-padding', sync,
+            'changed::trans-use-custom-opacity', () => this._syncBare(),
+            'changed::trans-panel-opacity', () => this._syncBare(), this);
         sync();
+        this._syncBare();
     }
 
     syncSize() {
@@ -865,6 +872,19 @@ class DockExtras {
             panel.add_style_class_name('atolye-mac-dock');
         else if (!this.gone)
             panel.remove_style_class_name('atolye-mac-dock');
+        this._syncBare();
+    }
+
+    // Opaklık sıfırsa Dock'un zemini yoktur; çerçevesi ve gölgesi de çizilmez.
+    _syncBare() {
+        const settings = this._panelSettings;
+        if (this.gone || !settings)
+            return;
+        if (settings.get_boolean('trans-use-custom-opacity') &&
+            settings.get_double('trans-panel-opacity') === 0)
+            this._panel.panel.add_style_class_name('atolye-mac-bare');
+        else
+            this._panel.panel.remove_style_class_name('atolye-mac-bare');
     }
 
     _syncTrash(trash) {
@@ -897,6 +917,7 @@ class DockExtras {
         if (this.gone)
             return;
         this._panel.panel.remove_style_class_name('atolye-mac-dock');
+        this._panel.panel.remove_style_class_name('atolye-mac-bare');
         this.actor.destroy();
     }
 }

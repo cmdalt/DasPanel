@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Buzlu cam: üst çubuğun ve takvim menüsünün arkasını bulanıklaştırır.
+// Buzlu cam: üst çubuğun, üst çubuktan ve dock'tan açılan menülerin arkasını bulanıklaştırır.
 //
 // Shell.BlurMode.BACKGROUND kullanılmaz: köşeleri yuvarlatılamaz ve yalnızca bir parça
 // yeniden çizildiğinde komşu yazılar bulanıklığa karışır. Onun yerine arkadaki katmanın
@@ -13,9 +13,14 @@ import Shell from 'gi://Shell';
 import St from 'gi://St';
 
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
+import * as PopupMenu from 'resource:///org/gnome/shell/ui/popupMenu.js';
 
 const BAR = {radius: 60, brightness: 0.9};
-const MENU = {radius: 90, brightness: 0.7};
+// Menülerin karartmasını aşağıdaki gölgelendirici yapar.
+const MENU = {radius: 90, brightness: 1};
+
+const GLASS_CLASS = 'atolye-glass';
+const CLEAR_STYLE = 'background: transparent;';
 
 const CORNER_DECLARATIONS = `
 uniform vec2 frost_size;
@@ -27,6 +32,10 @@ const CORNER_CODE = `
 vec2 point = cogl_tex_coord_in[0].xy * (frost_size + 3.0) - 2.0;
 vec2 corner = abs(point - frost_size * 0.5) - frost_size * 0.5 + frost_radius;
 float edge = length(max(corner, 0.0)) - frost_radius;
+// Arkadaki renk korunur, yalnızca koyulaşır. Açık renkli bir pencerenin üstünde daha çok
+// koyulaşır ki beyaz yazı orada da okunsun.
+float light = dot(cogl_color_out.rgb, vec3(0.2126, 0.7152, 0.0722));
+cogl_color_out.rgb *= mix(0.70, 0.42, smoothstep(0.45, 1.0, light));
 cogl_color_out *= 1.0 - smoothstep(-0.5, 0.5, edge);
 `;
 
@@ -129,8 +138,7 @@ class Later {
 }
 
 // Katman, üstündekinin açılıp kapanma animasyonuna uyar.
-function placeBelow(actor, sibling) {
-    Main.layoutManager.uiGroup.insert_child_below(actor, sibling);
+function followAnimation(actor, sibling) {
     for (const property of ['opacity', 'translation-x', 'translation-y'])
         sibling.bind_property(property, actor, property, GObject.BindingFlags.SYNC_CREATE);
 }
@@ -141,7 +149,8 @@ export class FrostedBar {
         this._box = Main.layoutManager.panelBox;
         this._frost = new Frost(BAR);
         this._shown = false;
-        placeBelow(this._frost.actor, this._box);
+        Main.layoutManager.uiGroup.insert_child_below(this._frost.actor, this._box);
+        followAnimation(this._frost.actor, this._box);
         this._later = new Later(() => this._sync());
         this._box.connectObject(
             'notify::allocation', () => this._later.queue(),
@@ -173,36 +182,45 @@ export class FrostedBar {
     }
 }
 
-/** Takvim menüsünün arkası; açık pencereler de camın ardında görünür. */
-export class FrostedCalendar {
-    constructor() {
-        const {menu} = Main.panel.statusArea.dateMenu;
-        this._pointer = menu.actor;
-        this._box = menu.box;
+// Bir menünün arkasındaki cam; açık pencereler de ardında görünür.
+class FrostedMenu {
+    // layer: uiGroup'taki katman, pointer: açılıp kapanırken oynayan parça, box: camın yeri
+    constructor(layer, pointer, box) {
+        this._layer = layer;
+        this._pointer = pointer;
+        this._box = box;
         this._frost = new Frost(MENU, true);
-        placeBelow(this._frost.actor, this._pointer);
-        this._box.add_style_class_name('atolye-mac-calendar');
+        Main.layoutManager.uiGroup.insert_child_below(this._frost.actor, layer);
+        followAnimation(this._frost.actor, pointer);
+        layer.add_style_class_name(GLASS_CLASS);
         this._later = new Later(() => this._sync());
-        this._pointer.connectObject(
+        pointer.connectObject(
             'notify::allocation', () => this._later.queue(),
             'notify::mapped', () => this._onMapped(), this);
         global.display.connectObject('restacked', () => {
-            if (this._box.mapped)
-                this._frost.copyWindows();
+            if (box.mapped)
+                this._copyWindows();
         }, this);
-        this._box.connectObject(
+        box.connectObject(
             'notify::allocation', () => this._later.queue(),
-            'style-changed', () => this._later.queue(),
-            'destroy', () => this._later.cancel(), this);
+            'style-changed', () => this._later.queue(), this);
         this._onMapped();
+    }
+
+    // Kilit ekranında ve Etkinlikler'de pencereler camın ardında görünmemeli.
+    _copyWindows() {
+        if (Main.sessionMode.isLocked || Main.overview.visible)
+            this._frost.dropWindows();
+        else
+            this._frost.copyWindows();
     }
 
     // Pencerelerin kopyası yalnızca menü açıkken tutulur.
     _onMapped() {
         if (this._pointer.mapped) {
             // GNOME menüyü her açılışta en üste taşır.
-            this._pointer.get_parent().set_child_below_sibling(this._frost.actor, this._pointer);
-            this._frost.copyWindows();
+            this._layer.get_parent().set_child_below_sibling(this._frost.actor, this._layer);
+            this._copyWindows();
             this._later.queue();
         } else {
             this._frost.actor.hide();
@@ -233,7 +251,80 @@ export class FrostedCalendar {
         this._pointer.disconnectObject(this);
         global.display.disconnectObject(this);
         this._box.disconnectObject(this);
-        this._box.remove_style_class_name('atolye-mac-calendar');
+        this._layer.remove_style_class_name(GLASS_CLASS);
         this._frost.actor.destroy();
+    }
+}
+
+/** Üst çubuktan ve dock'tan açılan bütün menüleri buzlu cam yapar. */
+export class FrostedMenus {
+    constructor() {
+        this._watched = new Set();
+        this._frosted = new Map();
+        this._calendar = Main.panel.statusArea.dateMenu.menu.box;
+        this._calendar.add_style_class_name('atolye-mac-calendar');
+        const {uiGroup} = Main.layoutManager;
+        uiGroup.connectObject('child-added', (_group, child) => this._watch(child), this);
+        uiGroup.get_children().forEach(child => this._watch(child));
+    }
+
+    _watch(layer) {
+        if (this._watched.has(layer))
+            return;
+        const menu = layer._delegate;
+        if (menu instanceof PopupMenu.PopupMenu)
+            this._follow(layer, menu._boxPointer, menu.box, () => this._isOurs(menu.sourceActor));
+        else if (layer.menu?.name === 'preview-menu')
+            this._followPreview(layer);
+    }
+
+    // Menünün nereden açıldığı ancak açılınca kesinleşir; cam o zaman kurulur.
+    _follow(layer, pointer, box, isOurs) {
+        this._watched.add(layer);
+        const sync = () => {
+            if (pointer.mapped && !this._frosted.has(layer) && isOurs())
+                this._frosted.set(layer, new FrostedMenu(layer, pointer, box));
+        };
+        pointer.connectObject('notify::mapped', sync, this);
+        layer.connectObject('destroy', () => this._forget(layer), this);
+        sync();
+    }
+
+    // Dock'taki pencere önizlemesi; panel rengini her açılışta kendisi yazar.
+    _followPreview(layer) {
+        const {menu} = layer;
+        const clear = () => {
+            if (menu.get_style() !== CLEAR_STYLE)
+                menu.set_style(CLEAR_STYLE);
+        };
+        this._follow(layer, menu, menu, () => true);
+        menu.connectObject('notify::style', clear, this);
+        clear();
+    }
+
+    // Çubuktan, dock'tan ya da onlardan açılmış bir menünün içinden
+    _isOurs(source) {
+        const actor = source instanceof Clutter.Actor ? source : source?.actor;
+        if (!actor)
+            return false;
+        return [Main.panel, ...global.dashToPanel?.panels ?? [], ...this._frosted.keys()]
+            .some(owner => owner.contains(actor));
+    }
+
+    _forget(layer) {
+        this._watched.delete(layer);
+        this._frosted.get(layer)?.destroy();
+        this._frosted.delete(layer);
+    }
+
+    destroy() {
+        Main.layoutManager.uiGroup.disconnectObject(this);
+        for (const layer of [...this._watched]) {
+            const pointer = layer._delegate?._boxPointer ?? layer.menu;
+            pointer?.disconnectObject(this);
+            layer.disconnectObject(this);
+            this._forget(layer);
+        }
+        this._calendar.remove_style_class_name('atolye-mac-calendar');
     }
 }

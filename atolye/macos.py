@@ -78,7 +78,7 @@ def apply_preset(monitor_count=1):
     def set_monitor(s, k, value):
         s.set_string(k, components.write_monitors(s.get_string(k), value, count))
 
-    # Dash to Panel: yüzen macOS cam Dock
+    # Dash to Panel: yüzen, zeminsiz Dock
     _set(PANEL, "atolye-merged", lambda s, k: s.set_boolean(k, False))
     _set(PANEL, "stockgs-keep-top-panel", lambda s, k: s.set_boolean(k, True))
     _set(PANEL, "panel-positions", lambda s, k: set_monitor(s, k, "BOTTOM"))
@@ -91,7 +91,7 @@ def apply_preset(monitor_count=1):
     _set(PANEL, "panel-side-margins", lambda s, k: s.set_int(k, 0))
     _set(PANEL, "global-border-radius", lambda s, k: s.set_int(k, 5))
     _set(PANEL, "trans-use-custom-opacity", lambda s, k: s.set_boolean(k, True))
-    _set(PANEL, "trans-panel-opacity", lambda s, k: s.set_double(k, 0.45))
+    _set(PANEL, "trans-panel-opacity", lambda s, k: s.set_double(k, 0.0))
     _set(PANEL, "trans-use-dynamic-opacity", lambda s, k: s.set_boolean(k, False))
     _set(PANEL, "trans-use-border", lambda s, k: s.set_boolean(k, False))
     _set(PANEL, "trans-use-custom-bg", lambda s, k: s.set_boolean(k, True))
@@ -125,7 +125,7 @@ def apply_preset(monitor_count=1):
     # Üst çubuk ve masaüstü araç takımları
     _set(MAC, "bar-height", lambda s, k: s.set_int(k, 28))
     _set(MAC, "custom-opacity", lambda s, k: s.set_boolean(k, True))
-    _set(MAC, "bar-opacity", lambda s, k: s.set_double(k, 0.36))
+    _set(MAC, "bar-opacity", lambda s, k: s.set_double(k, 0.0))
     _set(MAC, "clock-in-status", lambda s, k: s.set_boolean(k, True))
     _set(MAC, "status-order", lambda s, k: s.set_strv(
         k, ["battery", "wifi", "search", "control-center", "shutdown", "clock"]))

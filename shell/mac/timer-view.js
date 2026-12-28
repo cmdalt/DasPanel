@@ -12,6 +12,9 @@ const TICK_COLOR = [0.37, 0.37, 0.88];
 const ALARM_COLOR = [0.88, 0.16, 0.2];
 const OFF_COLOR = [0.8, 0.8, 0.84];
 const GLOW_COLOR = [0.72, 0.74, 1];
+// Buzlu cam üstündeki kadran
+const GLASS_TICK_COLOR = [1, 1, 1];
+const GLASS_ALARM_COLOR = [1, 0.45, 0.45];
 
 function formatDial(totalSeconds) {
     const hours = Math.floor(totalSeconds / 3600);
@@ -39,14 +42,7 @@ export function dialTexts({state, total, remaining}) {
     };
 }
 
-export function paintDial(area, {state, total, remaining}) {
-    const cr = area.get_context();
-    const [width, height] = area.get_surface_size();
-    const scale = Math.min(width, height) / DIAL_SIZE;
-    cr.translate(width / 2, height / 2);
-    cr.scale(scale, scale);
-    const color = state === 'alarm' ? ALARM_COLOR : TICK_COLOR;
-
+function paintFace(cr, state) {
     // Kadranın arkasındaki yumuşak ışık
     const half = DIAL_SIZE / 2;
     const glow = new Cairo.RadialGradient(0, 24, 40, 0, 24, half - 24);
@@ -66,6 +62,25 @@ export function paintDial(area, {state, total, remaining}) {
     cr.setSourceRGBA(1, 1, 1, 1);
     cr.setLineWidth(1.5);
     cr.stroke();
+}
+
+export function paintDial(area, {state, total, remaining}, glass = false) {
+    const cr = area.get_context();
+    const [width, height] = area.get_surface_size();
+    const scale = Math.min(width, height) / DIAL_SIZE;
+    cr.translate(width / 2, height / 2);
+    cr.scale(scale, scale);
+    const color = state === 'alarm'
+        ? glass ? GLASS_ALARM_COLOR : ALARM_COLOR
+        : glass ? GLASS_TICK_COLOR : TICK_COLOR;
+
+    if (glass) {
+        cr.arc(0, 0, 102, 0, 2 * Math.PI);
+        cr.setSourceRGBA(1, 1, 1, 0.10);
+        cr.fill();
+    } else {
+        paintFace(cr, state);
+    }
 
     // Süre azaldıkça çentikler tepeden başlayıp saat yönünün tersine söner.
     const lit = state === 'idle' || state === 'alarm' || !total
@@ -74,7 +89,8 @@ export function paintDial(area, {state, total, remaining}) {
     for (let i = 0; i < TICKS; i++) {
         const angle = i * 2 * Math.PI / TICKS - Math.PI / 2;
         const alpha = state === 'paused' ? 0.5 : 1;
-        cr.setSourceRGBA(...i < lit ? color : OFF_COLOR, i < lit ? alpha : 1);
+        cr.setSourceRGBA(...i < lit || glass ? color : OFF_COLOR,
+            i < lit ? alpha : glass ? 0.22 : 1);
         cr.moveTo(Math.cos(angle) * 118, Math.sin(angle) * 118);
         cr.lineTo(Math.cos(angle) * 128, Math.sin(angle) * 128);
         cr.stroke();
@@ -145,7 +161,7 @@ export class TimerView {
         this._area = new St.DrawingArea({
             style: `width: ${DIAL_SIZE}px; height: ${DIAL_SIZE}px;`,
         });
-        this._area.connect('repaint', area => paintDial(area, this._getState()));
+        this._area.connect('repaint', area => paintDial(area, this._getState(), true));
         dial.add_child(this._area);
 
         const center = new St.BoxLayout({
