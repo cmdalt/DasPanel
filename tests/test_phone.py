@@ -570,5 +570,226 @@ class ProtocolTest(unittest.TestCase):
         self.assertIn("/usr/libexec/atolye-phone", (ROOT / "shell/mac/phone.js").read_text())
 
 
+class EnhancementsTest(unittest.TestCase):
+    def test_fuse_lru_and_forget(self):
+        fake = FakePhone({"/sdcard/a.jpg": b"abc", "/sdcard/b.jpg": b"def"})
+        fs = phone.FileSystem(-1, fake)
+        with mock.patch.object(phone, "MAX_CACHE_ENTRIES", 2):
+            fs._cache_info("/1", 999999.0, phone.Info(stat.S_IFREG, 1, 1))
+            fs._cache_info("/2", 999999.0, phone.Info(stat.S_IFREG, 2, 1))
+            fs._cache_info("/3", 999999.0, phone.Info(stat.S_IFREG, 3, 1))
+            self.assertEqual(list(fs._infos.keys()), ["/2", "/3"])
+
+        node_a = struct.unpack_from("<Q", fs._lookup(1, b"a.jpg\0"))[0]
+        node_b = struct.unpack_from("<Q", fs._lookup(1, b"b.jpg\0"))[0]
+        self.assertIn(node_a, fs._paths)
+        self.assertIn(node_b, fs._paths)
+        fs._forget(node_a, 1)
+        self.assertNotIn(node_a, fs._paths)
+        self.assertNotIn("/a.jpg", fs._ids)
+        fs._forget(1, 10)
+        self.assertIn(1, fs._paths)
+        # Re-lookup assigns a fresh monotonically increasing node ID
+        node_a2 = struct.unpack_from("<Q", fs._lookup(1, b"a.jpg\0"))[0]
+        self.assertGreater(node_a2, node_b)
+
+    def test_fuse_batch_forget_in_serve(self):
+        fake = FakePhone({"/sdcard/a.jpg": b"abc"})
+        ours, theirs = socket.socketpair()
+        with ours, theirs:
+            fs = phone.FileSystem(ours.fileno(), fake)
+            node_a = struct.unpack_from("<Q", fs._lookup(1, b"a.jpg\0"))[0]
+            payload = struct.pack("<IIQQ", 1, 0, node_a, 1)
+            msg = phone.IN_HEADER.pack(phone.IN_HEADER.size + len(payload), phone.BATCH_FORGET, 1, 0, 0, 0, 0, 0) + payload
+            thread = threading.Thread(target=fs.serve)
+            thread.start()
+            theirs.sendall(msg)
+            theirs.shutdown(socket.SHUT_WR)
+            thread.join(timeout=3)
+            self.assertNotIn(node_a, fs._paths)
+
+    def test_statfs_uses_posix_df(self):
+        output = b"Filesystem 1024-blocks Used Available Capacity Mounted on\n/dev/fuse 120000 40000 80000 34% /sdcard\n"
+        with mock.patch.object(phone, "open_service") as service:
+            service.return_value.__enter__.return_value = FakeStream(output)
+            self.assertEqual(phone.Phone("s").statfs("/sdcard"), (30000, 20000, 20000))
+        self.assertIn("df -Pk ", service.call_args.args[1])
+
+    def test_otp_extraction(self):
+        self.assertEqual(phone.extract_otp("Banka", "Doğrulama kodunuz: 482910."), "482910")
+        self.assertEqual(phone.extract_otp("Google", "G-123-456 is your verification code"), "123456")
+        self.assertEqual(phone.extract_otp("Giriş", "Tek kullanımlık şifre 55 44 33"), "")
+        self.assertEqual(phone.extract_otp("Giriş", "Tek kullanımlık şifre 554 433"), "554433")
+        self.assertEqual(phone.extract_otp("Ödeme", "Onay kodunuz: 9482"), "9482")
+        # Non-OTP messages must return empty
+        self.assertEqual(phone.extract_otp("Fatura", "Toplam tutar 1500 TL son ödeme 12.05.2026"), "")
+        self.assertEqual(phone.extract_otp("İletişim", "Bizi +905551234567 numarasından arayın"), "")
+        self.assertEqual(phone.extract_otp("Toplantı", "Yarın 14:30'da görüşürüz"), "")
+        self.assertEqual(phone.extract_otp("Kod", "Sipariş tutarı 2500 TL"), "")
+
+    def test_rich_notifications_and_incoming_call(self):
+        sms = record("com.google.android.apps.messaging", {
+            "android.title": "String (Banka)",
+            "android.text": "String (Doğrulama kodu: 739104)",
+        }, created=100)
+        call_lines = record("com.google.android.dialer", {
+            "android.title": "String (Gelen arama)",
+            "android.text": "String (Ayşe)",
+        }, flags="ONGOING_EVENT|INSISTENT", created=200)
+        call_lines = call_lines.replace("channel=x))", "channel=call category=call))")
+        ongoing = record("com.spotify.music", {
+            "android.title": "String (Şarkı)",
+            "android.text": "String (Çalıyor)",
+        }, flags="ONGOING_EVENT", created=300)
+        dump = "\n".join([
+            "Current Notification Manager state:",
+            "  Notification List:",
+            sms, call_lines, ongoing,
+            "  mArchive=Archive (0 notifications)",
+        ])
+        found = phone.parse_notifications(dump, rich=True)
+        self.assertEqual(len(found), 2)
+        self.assertEqual(found[0]["app"], "Telefon")
+        self.assertTrue(found[0]["call"])
+        self.assertEqual(found[1]["package"], "com.google.android.apps.messaging")
+        self.assertEqual(found[1]["otp"], "739104")
+        self.assertFalse(found[1]["call"])
+        # Default (rich=False) preserves exact 6-key format
+        plain = phone.parse_notifications(dump)
+        self.assertEqual(set(plain[1].keys()), {"key", "app", "title", "text", "time", "once"})
+
+    def test_status_parsing_and_cli(self):
+        sample = (
+            "Current Battery Service state:\n"
+            "  AC powered: false\n"
+            "  USB powered: false\n"
+            "  Wireless powered: true\n"
+            "  status: 2\n"
+            "  level: 78\n"
+            "---DF---\n"
+            "Filesystem 1024-blocks Used Available Capacity Mounted on\n"
+            "/dev/fuse 100000 20000 80000 20% /sdcard\n"
+            "---PWR---\n"
+            "mWakefulness=Dozing\n"
+        )
+        parsed = phone.parse_status(sample)
+        self.assertEqual(parsed, {
+            "battery": 78,
+            "charging": True,
+            "storage_total_bytes": 100000 * 1024,
+            "storage_avail_bytes": 80000 * 1024,
+            "awake": False,
+        })
+        with mock.patch.object(phone, "status", return_value=parsed), \
+                mock.patch("sys.stdout") as stdout:
+            self.assertEqual(phone.main(["--status", "adb-RZ1-a"]), 0)
+        stdout.write.assert_any_call(json.dumps(parsed))
+
+    def test_open_url_dial_type_text_and_control(self):
+        with mock.patch.object(phone, "connect", return_value="s"), \
+                mock.patch.object(phone, "_run_exec") as exec_mock:
+            phone.open_url("svc", "https://example.com/a?b=1")
+            self.assertIn("android.intent.action.VIEW", exec_mock.call_args.args[1])
+            with self.assertRaises(phone.PhoneError):
+                phone.open_url("svc", "javascript:alert(1)")
+            with self.assertRaises(phone.PhoneError):
+                phone.open_url("svc", "file:///etc/passwd")
+            with self.assertRaises(phone.PhoneError):
+                phone.open_url("svc", "https://example.com\nid")
+
+            self.assertEqual(phone.dial("svc", "+90 (555) 123-45 67"), "+905551234567")
+            self.assertIn("tel:+905551234567", exec_mock.call_args.args[1])
+            with self.assertRaises(phone.PhoneError):
+                phone.dial("svc", "12")
+
+            phone.type_text("svc", "merhaba dunya")
+            self.assertIn("merhaba%sdunya", exec_mock.call_args.args[1])
+            with self.assertRaises(phone.PhoneError):
+                phone.type_text("svc", "   ")
+
+            phone.control("svc", "wake")
+            self.assertEqual(exec_mock.call_args.args[1], "input keyevent KEYCODE_WAKEUP")
+            phone.control("svc", "ring")
+            self.assertIn("SET_TIMER", exec_mock.call_args.args[1])
+            with self.assertRaises(phone.PhoneError):
+                phone.control("svc", "rm-rf")
+
+    def test_latest_photo_and_apps(self):
+        with tempfile.TemporaryDirectory() as runtime:
+            with mock.patch.dict(os.environ, XDG_RUNTIME_DIR=runtime), \
+                    mock.patch.object(phone, "connect", return_value="s"), \
+                    mock.patch.object(phone, "_run_exec", return_value="/sdcard/DCIM/Camera/IMG_1.png\n"), \
+                    mock.patch.object(phone.Phone, "stream", return_value=FakeStream(b"\x89PNGdata")):
+                info = phone.latest_photo("adb-RZ1-a")
+            self.assertEqual(info["name"], "IMG_1.png")
+            self.assertEqual(info["mime"], "image/png")
+            self.assertTrue(Path(info["path"]).is_file())
+
+        with mock.patch.object(phone, "connect", return_value="s"), \
+                mock.patch.object(phone, "_run_exec", return_value="package:com.whatsapp\npackage:com.ornek.app\npackage:com.whatsapp\n"):
+            apps = phone.list_apps("adb-RZ1-a")
+        self.assertEqual(apps, [
+            {"package": "com.ornek.app", "name": "Ornek"},
+            {"package": "com.whatsapp", "name": "WhatsApp"},
+        ])
+
+    def test_send_dir_and_progress(self):
+        with self.assertRaises(phone.PhoneError):
+            phone.resolve_send_dir("../etc")
+        self.assertEqual(phone.resolve_send_dir("Pictures"), "/sdcard/Pictures")
+
+        with tempfile.TemporaryDirectory() as folder:
+            local = Path(folder) / "doc.pdf"
+            local.write_bytes(b"pdfbytes")
+            with mock.patch.object(phone, "send_files", return_value=["/sdcard/Pictures/doc.pdf"]) as send, \
+                    mock.patch("sys.stdout") as stdout:
+                self.assertEqual(phone.main(["--send", "--dir", "Pictures", "adb-RZ1-a", str(local)]), 0)
+            send.assert_called_once_with("adb-RZ1-a", [str(local)], remote_dir="/sdcard/Pictures")
+            stdout.write.assert_any_call(json.dumps(["/sdcard/Pictures/doc.pdf"]))
+
+            def fake_progress_send(_svc, _paths, remote_dir=phone.SEND_DIR, on_progress=None):
+                on_progress(1, 1, "doc.pdf", 8, 8)
+                return [f"{remote_dir}/doc.pdf"]
+
+            with mock.patch.object(phone, "send_files", side_effect=fake_progress_send), \
+                    mock.patch("sys.stdout") as stdout:
+                self.assertEqual(
+                    phone.main(["--send", "--progress", "--dir", "Documents", "adb-RZ1-a", str(local)]), 0)
+            written = "".join(call.args[0] for call in stdout.write.call_args_list)
+            self.assertIn('"type": "progress"', written)
+            self.assertIn('"type": "done"', written)
+
+    def test_watch_notifications_emits_and_stops(self):
+        sample = (
+            "Current Notification Manager state:\n"
+            "  Notification List:\n"
+            + record("com.whatsapp", {"android.title": "String (Ali)", "android.text": "String (Selam)"}, created=10)
+            + "\n  mArchive=Archive (0 notifications)\n"
+            "---BAT---\nlevel: 85\nstatus: 3\n"
+            "---PWR---\nmWakefulness=Awake\n"
+        )
+
+        class StoppingStream(FakeStream):
+            def recv(self, size):
+                part = super().recv(size)
+                if not self.data:
+                    os.kill(os.getpid(), signal.SIGTERM)
+                return part
+
+        with mock.patch.object(phone, "connect", return_value="s"), \
+                mock.patch.object(phone, "open_service") as service, \
+                mock.patch("sys.stdout") as stdout:
+            service.return_value.__enter__.return_value = StoppingStream(sample.encode())
+            rc = phone.watch_notifications("adb-RZ1-a", interval=5)
+        self.assertEqual(rc, 0)
+        written = "".join(call.args[0] for call in stdout.write.call_args_list)
+        line = json.loads(written.strip().splitlines()[0])
+        self.assertEqual(line["type"], "update")
+        self.assertEqual(line["battery"], 85)
+        self.assertFalse(line["charging"])
+        self.assertTrue(line["awake"])
+        self.assertEqual(line["notifications"][0]["app"], "WhatsApp")
+
+
 if __name__ == "__main__":
     unittest.main()

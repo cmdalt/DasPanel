@@ -533,14 +533,27 @@ class Ui(unittest.TestCase):
         self.assertEqual(self.window.stack.get_visible_child_name(), "timex")
         page = self.window.stack.get_child_by_name("timex")
         titles = [r.get_title() for r in children(page) if isinstance(r, Adw.PreferencesRow)]
-        for expected in ("Üst çubukta Timer'ı göster", "Ekranı kapla",
+        for expected in ("Üst çubukta Timer'ı göster", "Şeffaf görünüm",
+                         "Kadran opaklığı (%)", "Ekranı kapla",
                          "Alt panel (Dock) kırmızı yanıp sönsün", "Alt panelin yanıp sönme hızı",
                          "Alarm sesi çal", "Alarm sesini tekrarla",
                          "Masaüstü bildirimi göster", "Süre dolunca"):
             self.assertIn(expected, titles)
         mac = settings.get_settings(catalog.MAC_SCHEMA)
+        mac.reset("timex-transparent")
+        mac.reset("timex-opacity")
         mac.reset("timex-flash-bottom-panel")
         mac.reset("timex-end-action")
+        transparent_row = next(r for r in children(page) if isinstance(r, Adw.SwitchRow)
+                               and r.get_title() == "Şeffaf görünüm")
+        opacity_row = next(r for r in children(page) if isinstance(r, Adw.SpinRow)
+                           and r.get_title() == "Kadran opaklığı (%)")
+        self.assertFalse(mac.get_boolean("timex-transparent"))
+        opacity_row.set_value(35)
+        self.assertEqual(mac.get_int("timex-opacity"), 35)
+        self.assertTrue(mac.get_boolean("timex-transparent"))
+        transparent_row.set_active(False)
+        self.assertFalse(mac.get_boolean("timex-transparent"))
         bottom_row = next(r for r in children(page) if isinstance(r, Adw.SwitchRow)
                           and r.get_title() == "Alt panel (Dock) kırmızı yanıp sönsün")
         bottom_row.set_active(False)
@@ -549,6 +562,8 @@ class Ui(unittest.TestCase):
                           and r.get_title() == "Süre dolunca")
         action_row.set_selected(1)
         self.assertEqual(mac.get_string("timex-end-action"), "logout-dialog")
+        mac.reset("timex-transparent")
+        mac.reset("timex-opacity")
         mac.reset("timex-flash-bottom-panel")
         mac.reset("timex-end-action")
 

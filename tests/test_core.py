@@ -166,7 +166,11 @@ class ShellBuild(unittest.TestCase):
         self.assertIn("_placeShowAppsIcon", taskbar_src)
         self.assertIn("atolye-show-apps-index", taskbar_src)
         mac = settings.get_settings(components.MAC.schema)
-        for key in ("show-phone", "show-github", "github-user", "show-timex", "timex-sound", "timex-custom-minutes",
+        for key in ("show-phone", "phone-notification-interval", "phone-muted-apps",
+                    "phone-otp-copy", "phone-low-battery-alert", "phone-screenshot-autosave",
+                    "phone-send-dir", "phone-dnd-sync", "phone-scrcpy-screen-off",
+                    "phone-scrcpy-audio", "phone-scrcpy-stay-awake",
+                    "show-github", "github-user", "show-timex", "timex-sound", "timex-custom-minutes",
                     "timex-snooze-minutes", "timex-fullscreen", "timex-flash-bottom-panel",
                     "timex-flash-speed", "timex-sound-repeat", "timex-notify", "timex-end-action",
                     "show-dock-extras", "show-widgets",
@@ -196,6 +200,8 @@ class ShellBuild(unittest.TestCase):
         self.assertEqual(mac.get_default_value("timex-custom-minutes").unpack(), 1)
         self.assertEqual(mac.get_default_value("timex-snooze-minutes").unpack(), 5)
         self.assertTrue(mac.get_default_value("timex-fullscreen").unpack())
+        self.assertFalse(mac.get_default_value("timex-transparent").unpack())
+        self.assertEqual(mac.get_default_value("timex-opacity").unpack(), 45)
         self.assertFalse(mac.get_default_value("timex-flash-bottom-panel").unpack())
         self.assertEqual(mac.get_default_value("timex-flash-speed").unpack(), "fast")
         self.assertFalse(mac.get_default_value("timex-sound-repeat").unpack())
@@ -204,6 +210,7 @@ class ShellBuild(unittest.TestCase):
         timex_page = next(p for p in catalog.PAGES if p.name == "timex")
         timex_keys = {item.key for group in timex_page.groups for item in group.items}
         for key in ("show-timex", "timex-custom-minutes", "timex-snooze-minutes",
+                    "timex-transparent", "timex-opacity",
                     "timex-fullscreen", "timex-flash-bottom-panel", "timex-flash-speed",
                     "timex-sound", "timex-sound-repeat", "timex-notify", "timex-end-action"):
             self.assertIn(key, timex_keys)
@@ -230,13 +237,41 @@ class ShellBuild(unittest.TestCase):
         self.assertTrue((mac_dir / "timer-alarm.js").is_file())
         self.assertIn("./timer-view.js", timex_src)
         self.assertTrue((mac_dir / "timer-view.js").is_file())
+        timer_view_src = (mac_dir / "timer-view.js").read_text(encoding="utf-8")
+        self.assertIn("timex-transparent", timex_src)
+        self.assertIn("timex-opacity", timex_src)
+        self.assertIn("timex-transparent", timer_view_src)
+        self.assertIn("timex-opacity", timer_view_src)
         self.assertIn("atolye-mac-timer-symbolic.svg", timex_src)
         self.assertTrue((mac_dir / "icons" / "atolye-mac-timer-symbolic.svg").is_file())
         mac_ext_src = (mac_dir / "extension.js").read_text(encoding="utf-8")
         self.assertIn("atolye-mac-timex", mac_ext_src)
+        phone_page = next(p for p in catalog.PAGES if p.name == "phone")
+        phone_keys = {item.key for group in phone_page.groups for item in group.items}
+        for key in ("phone-notification-interval", "phone-muted-apps", "phone-otp-copy",
+                    "phone-low-battery-alert", "phone-screenshot-autosave", "phone-send-dir",
+                    "phone-dnd-sync", "phone-scrcpy-screen-off", "phone-scrcpy-audio",
+                    "phone-scrcpy-stay-awake"):
+            self.assertIn(key, phone_keys)
+        self.assertEqual(mac.get_default_value("phone-notification-interval").unpack(), 10)
+        self.assertTrue(mac.get_default_value("phone-otp-copy").unpack())
+        self.assertTrue(mac.get_default_value("phone-low-battery-alert").unpack())
+        self.assertFalse(mac.get_default_value("phone-screenshot-autosave").unpack())
+        self.assertEqual(mac.get_default_value("phone-send-dir").unpack(), "Download")
+        self.assertFalse(mac.get_default_value("phone-dnd-sync").unpack())
+        self.assertFalse(mac.get_default_value("phone-scrcpy-screen-off").unpack())
+        self.assertTrue(mac.get_default_value("phone-scrcpy-audio").unpack())
+        self.assertTrue(mac.get_default_value("phone-scrcpy-stay-awake").unpack())
         self.assertTrue((mac_dir / "phone-menu.js").is_file())
         self.assertTrue((mac_dir / "phone-notifications.js").is_file())
         self.assertTrue((mac_dir / "icons" / "atolye-mac-phone-symbolic.svg").is_file())
+        phone_menu_src = (mac_dir / "phone-menu.js").read_text(encoding="utf-8")
+        self.assertIn("Son Fotoğrafı Kopyala", phone_menu_src)
+        self.assertIn("atolye-phone-controls", phone_menu_src)
+        self.assertIn("Telefon Ayarları…", phone_menu_src)
+        phone_notif_src = (mac_dir / "phone-notifications.js").read_text(encoding="utf-8")
+        self.assertIn("Kodu Kopyala", phone_notif_src)
+        self.assertIn("watchNotifications", phone_notif_src)
         for name in ("sleep", "restart", "shutdown", "logout", "switch-user"):
             self.assertTrue((mac_dir / "icons" / f"atolye-session-{name}.svg").is_file())
         widgets_src = (mac_dir / "widgets.js").read_text(encoding="utf-8")
@@ -258,6 +293,8 @@ class ShellBuild(unittest.TestCase):
         mac_css = (mac_dir / "stylesheet.css").read_text(encoding="utf-8")
         self.assertNotIn("atolye-timex-alarm", mac_css)
         self.assertIn("atolye-timex-dock-alarm", mac_css)
+        self.assertIn("atolye-phone-recording", mac_css)
+        self.assertIn("atolye-phone-controls", mac_css)
         self.assertIn("box-shadow: none;", mac_css)
         self.assertNotIn("0 8px 24px rgba(0,0,0,0.28)", mac_css)
         self.assertNotIn("0 14px 34px rgba(0,0,0,0.42)", mac_css)

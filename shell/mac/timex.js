@@ -14,7 +14,7 @@ import * as SystemActions from 'resource:///org/gnome/shell/misc/systemActions.j
 
 import {TimerAlarm} from './timer-alarm.js';
 import {packTimer, unpackTimer} from './timer-state.js';
-import {TimerView} from './timer-view.js';
+import {TimerView, dialOpacity} from './timer-view.js';
 
 const PRESET_MINUTES = [5, 10, 15, 25, 30, 45, 60];
 const MIN_MINUTES = 1;
@@ -62,6 +62,7 @@ export class TimexTimer {
             snoozeMinutes: () => this._snoozeMinutes,
             snooze: () => this.start(this._snoozeMinutes * 60),
             stop: () => this.stop(),
+            opacity: () => this.opacity,
         });
 
         // Çubukta yalnızca kum saati durur; kalan süre menüdedir, yazı alarmda çıkar.
@@ -88,7 +89,19 @@ export class TimexTimer {
             'changed::timex-flash-speed', () => this._syncAlarmState(),
             'changed::timex-sound', () => this._syncSoundRepeat(),
             'changed::timex-sound-repeat', () => this._syncSoundRepeat(),
+            'changed::timex-transparent', () => this._syncAppearance(),
+            'changed::timex-opacity', () => this._syncAppearance(),
             this);
+    }
+
+    get opacity() {
+        return dialOpacity(this._settings);
+    }
+
+    _syncAppearance() {
+        this._view?.sync();
+        this._alarm.sync();
+        this._watchers.forEach(callback => callback());
     }
 
     get snapshot() {
@@ -549,6 +562,7 @@ export class TimexTimer {
         const more = new PopupMenu.PopupMenuSection();
         const view = new TimerView({
             getState: () => this.snapshot,
+            getOpacity: () => this.opacity,
             presets: PRESET_MINUTES,
             minutes: Math.min(MAX_MINUTES, Math.max(MIN_MINUTES,
                 this._settings.get_int('timex-custom-minutes'))),
@@ -600,6 +614,12 @@ export class TimexTimer {
         soundItem.connect('toggled', (_item, state) =>
             this._settings.set_boolean('timex-sound', state));
         menu.addMenuItem(soundItem);
+
+        const transparentItem = new PopupMenu.PopupSwitchMenuItem(
+            'Şeffaf görünüm', this._settings.get_boolean('timex-transparent'));
+        transparentItem.connect('toggled', (_item, state) =>
+            this._settings.set_boolean('timex-transparent', state));
+        menu.addMenuItem(transparentItem);
 
         const endAction = this._settings.get_string('timex-end-action');
         if (endAction !== 'none' && END_ACTION_LABELS[endAction]) {

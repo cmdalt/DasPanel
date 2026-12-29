@@ -222,6 +222,12 @@ PAGES = (
                  "Alarm çalarken erteleme ve süre ekleme miktarı", range=(1, 60, 1, 0)),
         ), "Üst çubuktaki Timer menüsünden hızlı geri sayım başlatabilirsiniz. "
            "Mac üst çubuğu bileşeni açıkken görünür."),
+        Group("Şeffaflık", (
+            switch(MAC_SCHEMA, "timex-transparent", "Şeffaf görünüm",
+                   "Timer kadranının zeminini saydam yapar"),
+            Item("spin", MAC_SCHEMA, "timex-opacity", "Kadran opaklığı (%)",
+                 "0 tam şeffaf, 100 tam opak", range=(0, 100, 5, 0)),
+        ), "Masaüstü Timer kartı ve menü kadranının saydamlığını ayarlar."),
         Group("Alarm ve Bildirim", (
             switch(MAC_SCHEMA, "timex-fullscreen", "Ekranı kapla",
                    "Süre bitince Timer kartı büyüyüp ekranı kaplar"),
@@ -246,6 +252,35 @@ PAGES = (
                    ("lock-screen", "Ekranı kilitle"),
                    ("suspend", "Uyku moduna geç"),
                    subtitle="Süre bittiğinde seçilen bildiri veya sistem işlemi çalışır"),
+        )),
+    )),
+    Page("phone", "Telefon", "phone-symbolic", (
+        Group("Bildirimler", (
+            Item("spin", MAC_SCHEMA, "phone-notification-interval", "Yoklama sıklığı (saniye)",
+                 "Telefon uykudayken pil korumak için aralık otomatik uzar", range=(5, 60, 5, 0)),
+            switch(MAC_SCHEMA, "phone-otp-copy", "Doğrulama kodunu yakala",
+                   "SMS ve bildirimlerdeki tek kullanımlık kodlar için Kodu Kopyala düğmesi gösterir"),
+            switch(MAC_SCHEMA, "phone-low-battery-alert", "Düşük pil uyarısı",
+                   "Telefonun pili %15'in altına düştüğünde masaüstü bildirimi gösterir"),
+            switch(MAC_SCHEMA, "phone-dnd-sync", "Rahatsız Etme eşitleme",
+                   "Bilgisayarın Rahatsız Etme modu değişince telefona da uygular"),
+            Item("text", MAC_SCHEMA, "phone-muted-apps", "Sessize alınan uygulamalar"),
+        ), "Sessize alınan uygulamaları virgülle ayırarak yazın (ör. Instagram, YouTube, com.whatsapp)."),
+        Group("Dosya ve Ekran", (
+            choice(MAC_SCHEMA, "phone-send-dir", "Varsayılan gönderim klasörü",
+                   ("Download", "İndirilenler"),
+                   ("Pictures", "Resimler"),
+                   ("Documents", "Belgeler")),
+            switch(MAC_SCHEMA, "phone-screenshot-autosave", "Ekran görüntüsünü otomatik kaydet",
+                   "Panoya kopyalamanın yanında Screenshots klasörüne de kaydeder"),
+        )),
+        Group("Ekran Yansıtma (scrcpy)", (
+            switch(MAC_SCHEMA, "phone-scrcpy-screen-off", "Yansıtırken telefon ekranını kapat",
+                   "Gizlilik ve pil tasarrufu için telefon ekranını karartır"),
+            switch(MAC_SCHEMA, "phone-scrcpy-audio", "Ses aktarımı",
+                   "Telefon sesini bilgisayardan çalar (scrcpy 2.0+)"),
+            switch(MAC_SCHEMA, "phone-scrcpy-stay-awake", "Telefonu uyanık tut",
+                   "Yansıtma sürerken telefon ekran kilidine geçmez"),
         )),
     )),
     Page("widgets", "Widget", "view-grid-symbolic", (

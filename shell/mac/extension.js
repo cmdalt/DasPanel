@@ -9,9 +9,11 @@ import St from 'gi://St';
 import UPower from 'gi://UPowerGlib';
 
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
+import * as MessageTray from 'resource:///org/gnome/shell/ui/messageTray.js';
 import * as PanelMenu from 'resource:///org/gnome/shell/ui/panelMenu.js';
 import * as PopupMenu from 'resource:///org/gnome/shell/ui/popupMenu.js';
 import * as SystemActions from 'resource:///org/gnome/shell/misc/systemActions.js';
+import * as DND from 'resource:///org/gnome/shell/ui/dnd.js';
 import {InjectionManager} from 'resource:///org/gnome/shell/extensions/extension.js';
 import {ExtensionState} from 'resource:///org/gnome/shell/misc/extensionUtils.js';
 
@@ -20,7 +22,7 @@ import {FrostedBar, FrostedMenus} from './frost.js';
 import {GitHub} from './github.js';
 import {fillGithubMenu} from './github-menu.js';
 import {Phones} from './phone.js';
-import {fillPhoneMenu} from './phone-menu.js';
+import {fillPhoneMenu, formatDuration, sendFilesToPhone} from './phone-menu.js';
 import {PhoneNotifications} from './phone-notifications.js';
 import {TimexTimer} from './timex.js';
 import {DesktopWidgets} from './widgets.js';
@@ -199,16 +201,80 @@ class TopBar {
 
         // Klasörün yanındaki telefon simgesi; bildirimler ve dosyalar
         const phoneIcon = this._icon('atolye-mac-phone-symbolic', 'phone-symbolic');
-        this._phones = new Phones(settings, () => this._syncPhone());
+        this._phoneGicon = phoneIcon;
+        this._phoneRecTimerId = 0;
+        this._expandPairOnce = false;
+        this._pairingSource = null;
+        this._phones = new Phones(
+            settings,
+            () => this._syncPhone(),
+            () => this._notifyPairingReady());
         this._phoneNotifications = new PhoneNotifications(this._phones, settings, phoneIcon);
         this._phoneIcon = new St.Icon({
             gicon: phoneIcon,
             style_class: 'system-status-icon atolye-mac-logo',
         });
-        this._phoneButton = this._addMenuWidget(PHONE, 1, this._phoneIcon, menu => fillPhoneMenu(
-            menu, this._phones, this._phoneNotifications,
-            (name, folders) => openPhone(this._phones, name, folders),
-            phoneIcon, openUri));
+        this._phoneRecLabel = new St.Label({
+            style_class: 'atolye-phone-rec-label',
+            y_align: Clutter.ActorAlign.CENTER,
+            visible: false,
+        });
+        this._phoneBox = new St.BoxLayout({style_class: 'atolye-phone-box'});
+        this._phoneBox.add_child(this._phoneIcon);
+        this._phoneBox.add_child(this._phoneRecLabel);
+        this._phoneButton = this._addMenuWidget(PHONE, 1, this._phoneBox, menu => {
+            const expandPair = this._expandPairOnce;
+            this._expandPairOnce = false;
+            fillPhoneMenu(
+                menu, this._phones, this._phoneNotifications,
+                (name, folders) => openPhone(this._phones, name, folders),
+                phoneIcon, openUri, null, {settings, expandPair});
+        });
+        this._phoneButton._delegate = {
+            handleDragOver: source => {
+                if (source === Main.xdndHandler && this._phones.names.length > 0)
+                    return DND.DragMotionResult.COPY_DROP;
+                return DND.DragMotionResult.CONTINUE;
+            },
+            acceptDrop: (source, actor) => {
+                const phone = this._phones.names[0];
+                if (!phone || !actor?._uriList)
+                    return false;
+                const paths = [];
+                for (const raw of String(actor._uriList).split(/\r?\n/)) {
+                    const trimmed = raw.trim();
+                    if (!trimmed.startsWith('file://'))
+                        continue;
+                    try {
+                        const [path] = GLib.filename_from_uri(trimmed);
+                        if (path && GLib.file_test(path, GLib.FileTest.IS_REGULAR))
+                            paths.push(path);
+                    } catch {
+                        // Geçersiz URI atlanır.
+                    }
+                }
+                if (!paths.length)
+                    return false;
+                sendFilesToPhone(
+                    this._phones, phone,
+                    (name, folders) => openPhone(this._phones, name, folders),
+                    this._phoneGicon, paths, this._settings).catch(logError);
+                return true;
+            },
+        };
+        try {
+            this._notifSettings = new Gio.Settings({schema_id: 'org.gnome.desktop.notifications'});
+            this._notifSettings.connectObject('changed::show-banners', () => {
+                if (!this._settings.get_boolean('phone-dnd-sync'))
+                    return;
+                const showBanners = this._notifSettings.get_boolean('show-banners');
+                const action = showBanners ? 'dnd-off' : 'dnd-on';
+                for (const phone of this._phones.names)
+                    this._phones.control(phone, action).catch(logError);
+            }, this);
+        } catch {
+            this._notifSettings = null;
+        }
         this._syncPhone();
 
         this._timex = new TimexTimer(this._path, this._settings);
@@ -253,14 +319,68 @@ class TopBar {
         }
     }
 
-    // Telefon bağlıyken simgesi yeşildir.
+    // Telefon bağlıyken simgesi yeşildir; kayıt sürerken kırmızı ve sürelidir.
     _syncPhone() {
         const connected = this._phones.names.length > 0;
-        if (connected)
-            this._phoneIcon.add_style_class_name('atolye-phone-connected');
-        else
+        const rec = this._phones.activeRecording();
+        if (rec) {
             this._phoneIcon.remove_style_class_name('atolye-phone-connected');
-        this._phoneButton.accessible_name = connected ? 'Telefon (bağlı)' : 'Telefon';
+            this._phoneIcon.add_style_class_name('atolye-phone-recording');
+            this._phoneRecLabel.text = formatDuration(this._phones.recordingElapsedSeconds(rec.name));
+            this._phoneRecLabel.show();
+            if (!this._phoneRecTimerId) {
+                this._phoneRecTimerId = GLib.timeout_add_seconds(GLib.PRIORITY_DEFAULT, 1, () => {
+                    const active = this._phones.activeRecording();
+                    if (!active) {
+                        this._phoneRecTimerId = 0;
+                        this._phoneRecLabel.hide();
+                        this._phoneIcon.remove_style_class_name('atolye-phone-recording');
+                        if (this._phones.names.length > 0)
+                            this._phoneIcon.add_style_class_name('atolye-phone-connected');
+                        return GLib.SOURCE_REMOVE;
+                    }
+                    this._phoneRecLabel.text = formatDuration(
+                        this._phones.recordingElapsedSeconds(active.name));
+                    return GLib.SOURCE_CONTINUE;
+                });
+            }
+            this._phoneButton.accessible_name = 'Telefon (ekran kaydı sürüyor)';
+        } else {
+            this._stopPhoneRecTimer();
+            this._phoneIcon.remove_style_class_name('atolye-phone-recording');
+            this._phoneRecLabel.hide();
+            if (connected)
+                this._phoneIcon.add_style_class_name('atolye-phone-connected');
+            else
+                this._phoneIcon.remove_style_class_name('atolye-phone-connected');
+            this._phoneButton.accessible_name = connected ? 'Telefon (bağlı)' : 'Telefon';
+        }
+        this._phoneNotifications?.syncPhones();
+    }
+
+    _stopPhoneRecTimer() {
+        if (this._phoneRecTimerId) {
+            GLib.source_remove(this._phoneRecTimerId);
+            this._phoneRecTimerId = 0;
+        }
+    }
+
+    _notifyPairingReady() {
+        if (!this._pairingSource) {
+            this._pairingSource = new MessageTray.Source({title: 'Telefon', icon: this._phoneGicon});
+            this._pairingSource.connect('destroy', () => (this._pairingSource = null));
+            Main.messageTray.add(this._pairingSource);
+        }
+        const notification = new MessageTray.Notification({
+            source: this._pairingSource,
+            title: 'Yeni telefon eşleştirmeye hazır',
+            body: 'Eşleştirme kodunu girmek için tıklayın.',
+        });
+        notification.addAction('Eşleştir', () => {
+            this._expandPairOnce = true;
+            this._phoneButton.menu.open(true);
+        });
+        this._pairingSource.addNotification(notification);
     }
 
     _icon(name, fallback) {
@@ -411,6 +531,9 @@ class TopBar {
                     button.track_hover = true;
             }
         }
+        this._stopPhoneRecTimer();
+        this._notifSettings?.disconnectObject(this);
+        this._notifSettings = null;
         this._frost.destroy();
         this._menuFrost.destroy();
         this._phoneNotifications.destroy();

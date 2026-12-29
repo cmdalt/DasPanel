@@ -174,6 +174,10 @@ def _spin(item, gsettings):
                 gsettings.props.settings_schema.has_key("custom-opacity") and \
                 not gsettings.get_boolean("custom-opacity"):
             gsettings.set_boolean("custom-opacity", True)
+        elif item.key == "timex-opacity" and int(value) < 100 and \
+                gsettings.props.settings_schema.has_key("timex-transparent") and \
+                not gsettings.get_boolean("timex-transparent"):
+            gsettings.set_boolean("timex-transparent", True)
         gsettings.set_value(item.key, GLib.Variant(kind, value if kind == "d" else int(value)))
     return _number(item, gsettings, lambda: gsettings.get_value(item.key).unpack(), write)
 

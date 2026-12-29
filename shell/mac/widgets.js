@@ -210,7 +210,7 @@ export class DesktopWidgets {
         this._setRadioTone(this._radioTone);
 
         // Timer kartı; yalnızca süre kuruluyken görünür
-        this._timerCard = new TimerCard(() => this._timer.snapshot);
+        this._timerCard = new TimerCard(() => this._timer.snapshot, () => this._timer.opacity);
         this._timerActor = this._createCard(
             'timer',
             'atolye-widget-timer',
@@ -551,7 +551,7 @@ export class DesktopWidgets {
     _applyTimerSize(logicalSize) {
         const size = Math.round(logicalSize * this._scaleFactor());
         this._timerActor.set_size(size, size);
-        this._timerActor.set_style(`border-radius: ${scaledRadius(logicalSize, logicalSize)}px;`);
+        this._timerActor.set_style(`border-radius: ${Math.round(logicalSize / 2)}px;`);
         this._timerCard.setSize(logicalSize);
     }
 

@@ -15,13 +15,18 @@ const DIAL_SHARE = 0.62;    // kadranın ekranın kısa kenarına oranı
 const SHADE_OPACITY = 200;  // diğer ekranların karartması
 
 export class TimerAlarm {
-    constructor({snoozeMinutes, snooze, stop}) {
+    constructor({snoozeMinutes, snooze, stop, opacity = () => 1}) {
         this._snoozeMinutes = snoozeMinutes;
         this._snooze = snooze;
         this._stop = stop;
+        this._opacity = opacity;
         this._root = null;
         this._grab = null;
         this._open = false;
+    }
+
+    sync() {
+        this._card?.sync();
     }
 
     // origin: büyümenin başladığı dikdörtgen {x, y, width, height}; snapshot: gösterilecek süre.
@@ -42,7 +47,7 @@ export class TimerAlarm {
         const mode = Clutter.AnimationMode.EASE_OUT_CUBIC;
         const still = {scale_x: 1, scale_y: 1, translation_x: 0, translation_y: 0};
         this._collapse((actor, target) => actor.set(target));
-        this._back.ease({...still, duration: OPEN_MS, mode});
+        this._back.ease({...still, opacity: 255, duration: OPEN_MS, mode});
         this._dial.ease({...still, duration: OPEN_MS, mode});
         this._shade.ease({opacity: SHADE_OPACITY, duration: OPEN_MS, mode});
         this._buttons.ease({opacity: 255, delay: OPEN_MS - 150, duration: BUTTONS_MS, mode});
@@ -98,8 +103,8 @@ export class TimerAlarm {
             return Clutter.EVENT_STOP;
         });
         this._shade = new St.Widget({style: 'background-color: #000000;', opacity: 0});
-        this._back = new St.Widget({style_class: 'atolye-widget-timer'});
-        this._card = new TimerCard(() => snapshot);
+        this._back = new St.Widget({style_class: 'atolye-timer-alarm-back'});
+        this._card = new TimerCard(() => snapshot, this._opacity);
         this._dial = new St.Widget({layout_manager: new Clutter.BinLayout()});
         this._dial.set_pivot_point(0.5, 0.5);
         this._dial.add_child(this._card.actor);
@@ -159,6 +164,7 @@ export class TimerAlarm {
             scale_y: height / this._back.height,
             translation_x: x - this._back.x,
             translation_y: y - this._back.y,
+            opacity: 0,
         });
         const size = this._dial.width;
         const scale = Math.min(width, height) / size;

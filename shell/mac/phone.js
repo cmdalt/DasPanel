@@ -21,14 +21,23 @@ const known = new Set();
 // Okunabilir cihaz adları: hizmet adı -> model/pazar adı.
 const labels = new Map();
 const labelPending = new Set();
-// Sürüp giden ekran kayıtları: hizmet adı -> {process, path}.
+// Sürüp giden ekran kayıtları: hizmet adı -> {process, path, startedAt}.
 const recordings = new Map();
+// Son bilinen cihaz durumları: hizmet adı -> {battery, charging, storage_total_bytes, storage_avail_bytes, awake, updatedAt}.
+const statuses = new Map();
+// Yüklü uygulama önbelleği: hizmet adı -> {list, updatedAt}.
+const appsCache = new Map();
+// Bu oturumda bildirimi gösterilmiş eşleştirme servisleri.
+const seenPairing = new Set();
+
+const APPS_CACHE_MS = 60 * 1000;
 
 export class Phones {
-    // changed, bağlı telefonlar değişince çağrılır.
-    constructor(settings, changed) {
+    // changed, bağlı telefonlar veya durum değişince; onPairingFound, yeni eşleştirme isteği görülünce çağrılır.
+    constructor(settings, changed, onPairingFound = null) {
         this._settings = settings;
         this._changed = changed;
+        this._onPairingFound = onPairingFound;
         this._names = new Set();
         this._pairingNames = new Set();
         this._busy = new Set();
@@ -56,10 +65,16 @@ export class Phones {
                     }
                     this._changed?.();
                 } else if (type === PAIRING_SERVICE_TYPE) {
-                    if (signal === 'ItemNew')
+                    if (signal === 'ItemNew') {
                         this._pairingNames.add(name);
-                    else
+                        if (!seenPairing.has(name)) {
+                            seenPairing.add(name);
+                            this._onPairingFound?.(name);
+                        }
+                    } else {
                         this._pairingNames.delete(name);
+                        seenPairing.delete(name);
+                    }
                     this._changed?.();
                 }
             });
@@ -87,12 +102,74 @@ export class Phones {
         return Boolean(GLib.find_program_in_path('scrcpy'));
     }
 
+    webcamDevice() {
+        const base = Gio.File.new_for_path('/sys/devices/virtual/video4linux');
+        if (!base.query_exists(null))
+            return null;
+        try {
+            const enumerator = base.enumerate_children(
+                'standard::name', Gio.FileQueryInfoFlags.NONE, null);
+            let info;
+            while ((info = enumerator.next_file(null)) !== null) {
+                const name = info.get_name();
+                if (name.startsWith('video')) {
+                    const dev = `/dev/${name}`;
+                    if (GLib.file_test(dev, GLib.FileTest.EXISTS)) {
+                        enumerator.close(null);
+                        return dev;
+                    }
+                }
+            }
+            enumerator.close(null);
+        } catch {
+            return null;
+        }
+        return null;
+    }
+
     label(name) {
         return labels.get(name) ?? null;
     }
 
+    status(name) {
+        return statuses.get(name) ?? null;
+    }
+
+    updateStatus(name, partial) {
+        if (!partial)
+            return null;
+        const previous = statuses.get(name) ?? {};
+        const next = {...previous};
+        for (const [key, value] of Object.entries(partial)) {
+            if (value !== undefined && value !== null)
+                next[key] = value;
+        }
+        next.updatedAt = Date.now();
+        statuses.set(name, next);
+        this._changed?.();
+        return next;
+    }
+
+    async refreshStatus(name) {
+        const data = JSON.parse(await this._runFor(name, ['--status', name]));
+        return this.updateStatus(name, data);
+    }
+
     isRecording(name) {
         return recordings.has(name);
+    }
+
+    recordingElapsedSeconds(name) {
+        const entry = recordings.get(name);
+        if (!entry)
+            return 0;
+        return Math.max(0, Math.floor((GLib.get_monotonic_time() - entry.startedAt) / 1000000));
+    }
+
+    activeRecording() {
+        for (const [name, entry] of recordings)
+            return {name, startedAt: entry.startedAt};
+        return null;
     }
 
     // En son elle bağlanılan adres
@@ -204,16 +281,186 @@ export class Phones {
         }
     }
 
-    // Seçilen yerel dosyaları telefona /sdcard/Download altına gönderir.
-    async sendFiles(name, paths = []) {
+    // Seçilen yerel dosyaları telefona hedef klasöre ilerleme bildirerek gönderir.
+    async sendFiles(name, paths = [], options = {}) {
         if (this._sending.has(name))
             return [];
         this._sending.add(name);
+        const dir = options.dir || this._settings.get_string('phone-send-dir') || 'Download';
+        const args = [HELPER, '--send', '--progress', '--dir', dir, name, ...paths];
+        const cancellable = new Gio.Cancellable();
         try {
-            return JSON.parse(await this._runFor(name, ['--send', name, ...paths]));
+            const process = Gio.Subprocess.new(args,
+                Gio.SubprocessFlags.STDOUT_PIPE | Gio.SubprocessFlags.STDERR_PIPE);
+            const stdout = new Gio.DataInputStream({base_stream: process.get_stdout_pipe()});
+            const stderr = process.get_stderr_pipe();
+            let errText = '';
+            const drainErr = async () => {
+                const decoder = new TextDecoder();
+                while (true) {
+                    const bytes = await new Promise((resolve, reject) => {
+                        stderr.read_bytes_async(4096, GLib.PRIORITY_DEFAULT, cancellable,
+                            (stream, result) => {
+                                try {
+                                    resolve(stream.read_bytes_finish(result));
+                                } catch (e) {
+                                    reject(e);
+                                }
+                            });
+                    }).catch(() => null);
+                    if (!bytes || bytes.get_size() === 0)
+                        break;
+                    errText += decoder.decode(bytes.toArray());
+                }
+            };
+            const errPromise = drainErr();
+            let files = [];
+            while (true) {
+                const line = await new Promise((resolve, reject) => {
+                    stdout.read_line_utf8_async(GLib.PRIORITY_DEFAULT, cancellable,
+                        (stream, result) => {
+                            try {
+                                resolve(stream.read_line_utf8_finish(result)[0]);
+                            } catch (e) {
+                                reject(e);
+                            }
+                        });
+                });
+                if (line === null)
+                    break;
+                if (!line.trim())
+                    continue;
+                let msg = null;
+                try {
+                    msg = JSON.parse(line);
+                } catch {
+                    continue;
+                }
+                if (msg.type === 'progress')
+                    options.onProgress?.(msg);
+                else if (msg.type === 'done' && Array.isArray(msg.files))
+                    files = msg.files;
+            }
+            await new Promise((resolve, reject) => {
+                process.wait_async(null, (_proc, result) => {
+                    try {
+                        resolve(process.wait_finish(result));
+                    } catch (e) {
+                        reject(e);
+                    }
+                });
+            });
+            await errPromise;
+            if (!process.get_successful())
+                throw new Error(errText.trim() || 'Dosya gönderilemedi.');
+            if (manual.has(name))
+                manual.set(name, 0);
+            return files;
         } finally {
+            cancellable.cancel();
             this._sending.delete(name);
         }
+    }
+
+    async latestPhoto(name) {
+        return JSON.parse(await this._runFor(name, ['--latest-photo', name]));
+    }
+
+    async openUrl(name, url) {
+        await this._runFor(name, ['--open-url', name, url]);
+    }
+
+    async dial(name, number) {
+        await this._runFor(name, ['--dial', name, number]);
+    }
+
+    async typeText(name, text) {
+        await this._runFor(name, ['--type-text', name, text]);
+    }
+
+    async control(name, action) {
+        await this._runFor(name, ['--control', name, action]);
+    }
+
+    async apps(name) {
+        const cached = appsCache.get(name);
+        if (cached && Date.now() - cached.updatedAt < APPS_CACHE_MS)
+            return cached.list;
+        const list = JSON.parse(await this._runFor(name, ['--apps', name]));
+        appsCache.set(name, {list, updatedAt: Date.now()});
+        return list;
+    }
+
+    // Sürekli bildirim izleyicisi; tek süreçte bildirim, pil ve ekran durumunu akıtır.
+    watchNotifications(name, interval, onEvent, onExit) {
+        const cancellable = new Gio.Cancellable();
+        let stopped = false;
+        let process = null;
+        try {
+            process = Gio.Subprocess.new(
+                [HELPER, '--watch-notifications', name, '--interval', String(interval)],
+                Gio.SubprocessFlags.STDOUT_PIPE | Gio.SubprocessFlags.STDERR_PIPE);
+        } catch (e) {
+            onExit?.(e.message);
+            return {stop() {}};
+        }
+        const stdout = new Gio.DataInputStream({base_stream: process.get_stdout_pipe()});
+        const stderr = process.get_stderr_pipe();
+        let errText = '';
+        const readStderr = () => {
+            stderr.read_bytes_async(4096, GLib.PRIORITY_DEFAULT, cancellable, (stream, result) => {
+                try {
+                    const bytes = stream.read_bytes_finish(result);
+                    if (bytes && bytes.get_size() > 0) {
+                        errText += new TextDecoder().decode(bytes.toArray());
+                        readStderr();
+                    }
+                } catch {
+                    // İptal edildi veya kapandı.
+                }
+            });
+        };
+        const readNext = () => {
+            stdout.read_line_utf8_async(GLib.PRIORITY_DEFAULT, cancellable, (stream, result) => {
+                let line = null;
+                try {
+                    [line] = stream.read_line_utf8_finish(result);
+                } catch {
+                    if (!stopped)
+                        onExit?.(errText.trim() || null);
+                    return;
+                }
+                if (line === null) {
+                    if (!stopped)
+                        onExit?.(errText.trim() || null);
+                    return;
+                }
+                if (line.trim()) {
+                    try {
+                        onEvent?.(JSON.parse(line));
+                    } catch {
+                        // Bozuk satır atlanır.
+                    }
+                }
+                if (!stopped)
+                    readNext();
+            });
+        };
+        readStderr();
+        readNext();
+        return {
+            stop() {
+                if (stopped)
+                    return;
+                stopped = true;
+                cancellable.cancel();
+                try {
+                    process.send_signal(15);
+                } catch {
+                    // Süreç zaten bitmiş olabilir.
+                }
+            },
+        };
     }
 
     // Bağlı klasörü kaldırır ve adb bağlantısını sonlandırır.
@@ -223,15 +470,37 @@ export class Phones {
         await this._run(['--disconnect', name]);
         manual.delete(name);
         labels.delete(name);
+        statuses.delete(name);
+        appsCache.delete(name);
         this._changed?.();
     }
 
-    // Kuruluysa scrcpy ile ekranı ayrı pencerede yansıtır.
-    async mirror(name) {
+    // Kuruluysa scrcpy ile ekranı ayrı pencerede, sanal ekranda veya web kamerası olarak açar.
+    async mirror(name, options = {}) {
         const serial = (await this._runFor(name, ['--address', name])).trim();
-        Gio.Subprocess.new(
-            ['scrcpy', '-s', serial, '--window-title', this.label(name) || 'Telefon'],
-            Gio.SubprocessFlags.NONE);
+        const argv = [
+            'scrcpy', '-s', serial,
+            '--window-title', options.appName || this.label(name) || 'Telefon',
+        ];
+        if (options.webcam) {
+            const device = this.webcamDevice();
+            if (!device)
+                throw new Error('Sanal kamera (v4l2loopback) bulunamadı.');
+            argv.push('--video-source=camera', `--v4l2-sink=${device}`, '--no-audio', '--no-playback');
+        } else {
+            const screenOff = options.screenOff ?? this._settings.get_boolean('phone-scrcpy-screen-off');
+            const stayAwake = options.stayAwake ?? this._settings.get_boolean('phone-scrcpy-stay-awake');
+            const audio = options.audio ?? this._settings.get_boolean('phone-scrcpy-audio');
+            if (screenOff)
+                argv.push('--turn-screen-off');
+            if (stayAwake)
+                argv.push('--stay-awake');
+            if (!audio)
+                argv.push('--no-audio');
+            if (options.app)
+                argv.push('--new-display', `--start-app=${options.app}`);
+        }
+        Gio.Subprocess.new(argv, Gio.SubprocessFlags.NONE);
     }
 
     // Ekran kaydını başlatır; kayıt durunca veya 180 sn dolunca dosya yolunu verir.
@@ -240,7 +509,7 @@ export class Phones {
             return null;
         const process = Gio.Subprocess.new([HELPER, '--record', name, outputPath],
             Gio.SubprocessFlags.STDOUT_PIPE | Gio.SubprocessFlags.STDERR_PIPE);
-        recordings.set(name, {process, path: outputPath});
+        recordings.set(name, {process, path: outputPath, startedAt: GLib.get_monotonic_time()});
         this._changed?.();
         try {
             const [, error] = await new Promise((resolve, reject) => {

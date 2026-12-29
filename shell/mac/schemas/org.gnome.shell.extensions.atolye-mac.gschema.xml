@@ -24,6 +24,48 @@
       <default>[]</default>
       <summary>Bildirimleri bilgisayarda gösterilen telefonların ağdaki adları</summary>
     </key>
+    <key name="phone-notification-interval" type="i">
+      <range min="5" max="60"/>
+      <default>10</default>
+      <summary>Telefon bildirimlerini yoklama sıklığı (saniye)</summary>
+    </key>
+    <key name="phone-muted-apps" type="s">
+      <default>''</default>
+      <summary>Bildirim yansıtmadan hariç tutulan uygulamalar (virgülle ayrılmış)</summary>
+    </key>
+    <key name="phone-otp-copy" type="b">
+      <default>true</default>
+      <summary>Bildirimlerdeki doğrulama kodları için Kodu Kopyala düğmesi</summary>
+    </key>
+    <key name="phone-low-battery-alert" type="b">
+      <default>true</default>
+      <summary>Telefon pili %15 altına düştüğünde masaüstü bildirimi göster</summary>
+    </key>
+    <key name="phone-screenshot-autosave" type="b">
+      <default>false</default>
+      <summary>Alınan telefon ekran görüntülerini otomatik olarak Screenshots klasörüne kaydet</summary>
+    </key>
+    <key name="phone-send-dir" type="s">
+      <choices><choice value='Download'/><choice value='Pictures'/><choice value='Documents'/></choices>
+      <default>'Download'</default>
+      <summary>Dosya gönderiminde kullanılacak varsayılan telefon klasörü</summary>
+    </key>
+    <key name="phone-dnd-sync" type="b">
+      <default>false</default>
+      <summary>Bilgisayar Rahatsız Etme moduna geçince telefona da uygula</summary>
+    </key>
+    <key name="phone-scrcpy-screen-off" type="b">
+      <default>false</default>
+      <summary>Ekran yansıtırken telefon ekranını kapalı tut</summary>
+    </key>
+    <key name="phone-scrcpy-audio" type="b">
+      <default>true</default>
+      <summary>Ekran yansıtırken telefon sesini bilgisayara aktar</summary>
+    </key>
+    <key name="phone-scrcpy-stay-awake" type="b">
+      <default>true</default>
+      <summary>Ekran yansıtırken telefonu uyanık tut</summary>
+    </key>
     <key name="show-timex" type="b"><default>true</default><summary>Üst çubukta Timer mola zamanlayıcısı</summary></key>
     <key name="timex-sound" type="b"><default>false</default><summary>Timer süresi dolunca alarm sesi çal</summary></key>
     <key name="timex-custom-minutes" type="i">
@@ -43,6 +85,15 @@
     <key name="timex-fullscreen" type="b">
       <default>true</default>
       <summary>Süre bitince Timer kartı büyüyüp ekranı kaplasın</summary>
+    </key>
+    <key name="timex-transparent" type="b">
+      <default>false</default>
+      <summary>Timer kadranının zeminini saydam yap</summary>
+    </key>
+    <key name="timex-opacity" type="i">
+      <range min="0" max="100"/>
+      <default>45</default>
+      <summary>Şeffaf görünüm açıkken Timer kadranının opaklığı (yüzde)</summary>
     </key>
     <key name="timex-flash-bottom-panel" type="b">
       <default>false</default>
