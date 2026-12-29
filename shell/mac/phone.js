@@ -18,6 +18,8 @@ const MAX_FAILURES = 3;
 const manual = new Map();
 // Oturum boyunca ağda görülen adlar; elle bağlanan telefon bunlardan tanınır.
 const known = new Set();
+// Elle kesilen telefonlar; kullanıcı yeniden bağlanana kadar kendiliğinden bağlanılmaz.
+const paused = new Set();
 // Okunabilir cihaz adları: hizmet adı -> model/pazar adı.
 const labels = new Map();
 const labelPending = new Set();
@@ -31,6 +33,9 @@ const appsCache = new Map();
 const seenPairing = new Set();
 
 const APPS_CACHE_MS = 60 * 1000;
+
+// Aynı telefon seri numarasıyla (adb-SERİ) ya da ağdaki adıyla (adb-SERİ-xxxx) anılabilir.
+const samePhone = (a, b) => a === b || a.startsWith(`${b}-`) || b.startsWith(`${a}-`);
 
 export class Phones {
     // changed, bağlı telefonlar veya durum değişince; onPairingFound, yeni eşleştirme isteği görülünce çağrılır.
@@ -92,6 +97,22 @@ export class Phones {
         const added = [...manual.keys()].filter(name =>
             !found.some(other => other === name || other.startsWith(`${name}-`)));
         return [...found, ...added].sort();
+    }
+
+    // Elle kesilmemiş, kendiliğinden bağlanılabilecek telefonlar
+    get activeNames() {
+        return this.names.filter(name => !this.isPaused(name));
+    }
+
+    isPaused(name) {
+        return [...paused].some(other => samePhone(other, name));
+    }
+
+    _resume(name) {
+        for (const other of [...paused]) {
+            if (samePhone(other, name))
+                paused.delete(other);
+        }
     }
 
     get pairingNames() {
@@ -178,7 +199,7 @@ export class Phones {
     }
 
     async _fetchLabel(name) {
-        if (labels.has(name) || labelPending.has(name))
+        if (labels.has(name) || labelPending.has(name) || this.isPaused(name))
             return;
         labelPending.add(name);
         try {
@@ -200,7 +221,16 @@ export class Phones {
             ...this._settings.get_strv('phone-notifications')]);
         const name = (await this._run(['--connect', address, ...names])).trim();
         manual.set(name, 0);
+        this._resume(name);
         this._settings.set_string('phone-address', address);
+        this._fetchLabel(name);
+        this._changed?.();
+    }
+
+    // Elle kesilen, ağda hâlâ görünen telefona yeniden bağlanır.
+    async reconnect(name) {
+        await this._runFor(name, ['--address', name]);
+        this._resume(name);
         this._fetchLabel(name);
         this._changed?.();
     }
@@ -317,10 +347,10 @@ export class Phones {
             let files = [];
             while (true) {
                 const line = await new Promise((resolve, reject) => {
-                    stdout.read_line_utf8_async(GLib.PRIORITY_DEFAULT, cancellable,
+                    stdout.read_line_async(GLib.PRIORITY_DEFAULT, cancellable,
                         (stream, result) => {
                             try {
-                                resolve(stream.read_line_utf8_finish(result)[0]);
+                                resolve(stream.read_line_finish_utf8(result)[0]);
                             } catch (e) {
                                 reject(e);
                             }
@@ -374,8 +404,9 @@ export class Phones {
         await this._runFor(name, ['--dial', name, number]);
     }
 
+    // Sonuç: 'typed', 'plain' (harfler sadeleştirildi) ya da 'shared' (paylaşma ekranı açıldı).
     async typeText(name, text) {
-        await this._runFor(name, ['--type-text', name, text]);
+        return (await this._runFor(name, ['--type-text', name, text])).trim();
     }
 
     async control(name, action) {
@@ -421,10 +452,10 @@ export class Phones {
             });
         };
         const readNext = () => {
-            stdout.read_line_utf8_async(GLib.PRIORITY_DEFAULT, cancellable, (stream, result) => {
+            stdout.read_line_async(GLib.PRIORITY_DEFAULT, cancellable, (stream, result) => {
                 let line = null;
                 try {
-                    [line] = stream.read_line_utf8_finish(result);
+                    [line] = stream.read_line_finish_utf8(result);
                 } catch {
                     if (!stopped)
                         onExit?.(errText.trim() || null);
@@ -463,13 +494,21 @@ export class Phones {
         };
     }
 
-    // Bağlı klasörü kaldırır ve adb bağlantısını sonlandırır.
+    // Bağlı klasörü kaldırır ve adb bağlantısını sonlandırır. İzleyici bağlantıyı geri
+    // kurmasın diye önce o durdurulur.
     async disconnect(name) {
         if (recordings.has(name))
             this.stopRecording(name);
-        await this._run(['--disconnect', name]);
+        paused.add(name);
+        this._changed?.();
+        try {
+            await this._run(['--disconnect', name]);
+        } catch (e) {
+            this._resume(name);
+            this._changed?.();
+            throw e;
+        }
         manual.delete(name);
-        labels.delete(name);
         statuses.delete(name);
         appsCache.delete(name);
         this._changed?.();

@@ -1,3 +1,33 @@
+atolye (15.15.16) unstable; urgency=medium
+
+  * Panodaki metni telefona ve TV'ye gönderme düzeltildi
+
+ -- Atolye Developers <atolye@localhost>  Tue, 29 Dec 2026 20:39:26 +0100
+
+atolye (15.15.15) unstable; urgency=medium
+
+  * 15
+
+ -- Atolye Developers <atolye@localhost>  Tue, 29 Dec 2026 20:28:34 +0100
+
+atolye (12.13.1) unstable; urgency=medium
+
+  * Alt+Space kısayolu düzeltmesi
+
+ -- Atolye Developers <atolye@localhost>  Tue, 29 Dec 2026 16:38:09 +0100
+
+atolye (12.13.0) unstable; urgency=medium
+
+  * Alt+Space ile arama
+
+ -- Atolye Developers <atolye@localhost>  Tue, 29 Dec 2026 16:36:16 +0100
+
+atolye (12.12.99) unstable; urgency=medium
+
+  * asdf
+
+ -- Atolye Developers <atolye@localhost>  Tue, 29 Dec 2026 16:27:15 +0100
+
 atolye (12.12.90) unstable; urgency=medium
 
   * zara

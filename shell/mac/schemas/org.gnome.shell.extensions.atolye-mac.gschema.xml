@@ -284,5 +284,9 @@
       <default>true</default>
       <summary>Tarih ve saat ortada değil, sağdaki simgelerin arasında dursun</summary>
     </key>
+    <key name="search-shortcut" type="as">
+      <default>['&lt;Alt&gt;space']</default>
+      <summary>Üst çubuktaki aramayı açan kısayol</summary>
+    </key>
   </schema>
 </schemalist>

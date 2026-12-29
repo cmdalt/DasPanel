@@ -20,6 +20,7 @@ import subprocess
 import sys
 import threading
 import time
+import unicodedata
 from collections import OrderedDict
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -1192,15 +1193,50 @@ def dial(service, number):
     return cleaned
 
 
+# "input text" yalnızca sanal klavyedeki karakterleri yazabilir; ş, ğ, ı gibi harfte
+# metnin tamamını bırakıp hata verir.
+_PLAIN = str.maketrans({"ı": "i", "ß": "ss", "“": '"', "”": '"', "„": '"', "‘": "'", "’": "'",
+                        "–": "-", "—": "-", "…": "..."})
+
+
+def _plain_text(text):
+    decomposed = unicodedata.normalize("NFKD", text.translate(_PLAIN))
+    return "".join(ch for ch in decomposed if not unicodedata.combining(ch))
+
+
+def _input_text(serial, text):
+    """Metni seçili alana yazar; komut başarılıysa hiçbir şey yazdırmaz."""
+    encoded = text.replace(" ", "%s")
+    return not _run_exec(serial, f"input text {shlex.quote(encoded)} 2>&1").strip()
+
+
 def type_text(service, text):
+    """Metni cihaza ulaştırır: "typed" yazıldı, "plain" harfleri sadeleştirilip yazıldı,
+    "shared" yazılamadığı için telefonun paylaşma ekranında açıldı."""
     normalized = re.sub(r"\r\n|\r|\n", " ", text).strip()
     if not normalized:
         raise PhoneError("Gönderilecek metin boş.")
     if len(normalized) > 500:
         normalized = normalized[:500]
-    encoded = normalized.replace(" ", "%s")
-    _run_exec(connect(service), f"input text {shlex.quote(encoded)}")
-    return normalized
+    serial = connect(service)
+    state = _run_exec(serial, "getprop ro.build.characteristics; "
+                              "dumpsys input_method | grep mServedInputConnection=")
+    is_tv = "tv" in state.partition("\n")[0].strip().split(",")
+    focused = "mServedInputConnection=null" not in state
+    if focused and _input_text(serial, normalized):
+        return "typed"
+    if is_tv:   # TV'de metin alacak bir paylaşma ekranı yok
+        if not focused:
+            raise PhoneError("TV'de seçili bir yazı alanı yok. Önce arama kutusu gibi bir alan seçin.")
+        plain = _plain_text(normalized)
+        if plain != normalized and plain.isascii() and _input_text(serial, plain):
+            return "plain"
+        raise PhoneError("TV bu metindeki karakterleri yazamıyor.")
+    output = _run_exec(serial, "am start -a android.intent.action.SEND -t text/plain "
+                               f"--es android.intent.extra.TEXT {shlex.quote(normalized)} 2>&1")
+    if re.search(r"^Error|Exception", output, re.M):
+        raise PhoneError("Metin telefonda açılamadı.")
+    return "shared"
 
 
 def control(service, action):
@@ -1700,7 +1736,7 @@ def main(args):
             return 1
     if len(args) == 3 and args[0] == "--type-text" and args[1] and args[2]:
         try:
-            type_text(args[1], args[2])
+            print(type_text(args[1], args[2]))
             return 0
         except (PhoneError, OSError) as error:
             print(error, file=sys.stderr)

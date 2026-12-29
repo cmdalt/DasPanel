@@ -69,7 +69,7 @@ export class PhoneNotifications {
     }
 
     syncPhones() {
-        const online = this._phones.names;
+        const online = this._phones.activeNames;
         for (const [phone, mirror] of this._mirrors) {
             if (online.includes(phone)) {
                 this._ensureWatcher(phone, false);
@@ -98,7 +98,7 @@ export class PhoneNotifications {
                 this._mirrors.set(phone, new Mirror(
                     phone, seen.get(phone), this._icon, this._phones, this._settings));
             }
-            if (this._phones.names.includes(phone))
+            if (this._phones.activeNames.includes(phone))
                 this._ensureWatcher(phone, false);
         }
     }
@@ -120,7 +120,7 @@ export class PhoneNotifications {
     }
 
     _ensureWatcher(phone, forceReport) {
-        if (!this._mirrors.has(phone) || !this._phones.names.includes(phone))
+        if (!this._mirrors.has(phone) || !this._phones.activeNames.includes(phone))
             return;
         const mirror = this._mirrors.get(phone);
         if (forceReport)
@@ -171,7 +171,7 @@ export class PhoneNotifications {
             return;
         state.handle = null;
         const mirror = this._mirrors.get(phone);
-        if (!mirror || !this._phones.names.includes(phone))
+        if (!mirror || !this._phones.activeNames.includes(phone))
             return;
         if (mirror.report && errText) {
             Main.notifyError('Telefon bildirimleri alınamadı', errText);
@@ -182,7 +182,7 @@ export class PhoneNotifications {
         state.retryId = GLib.timeout_add_seconds(GLib.PRIORITY_DEFAULT, delay, () => {
             state.retryId = 0;
             if (this._watchers.get(phone) === state && this._mirrors.has(phone) &&
-                this._phones.names.includes(phone))
+                this._phones.activeNames.includes(phone))
                 this._ensureWatcher(phone, false);
             return GLib.SOURCE_REMOVE;
         });

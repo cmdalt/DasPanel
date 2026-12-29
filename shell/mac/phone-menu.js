@@ -180,6 +180,13 @@ const ACTIONS = [
         () => disconnectPhone(phones, phone)),
 ];
 
+// Elle kesilen telefonda diğer eylemler gizlenir; her biri bağlantıyı yeniden kurardı.
+const PAUSED_ACTIONS = [
+    ({phone, phones}) => actionItem('Yeniden Bağlan',
+        Gio.ThemedIcon.new_from_names(['network-wireless-symbolic', 'view-refresh-symbolic']),
+        () => reconnectPhone(phones, phone)),
+];
+
 export function fillPhoneMenu(menu, phones, notifications, openFiles,
     icon = null, openUri = null, status = null, options = {}) {
     const notifyIcon = icon ?? Gio.ThemedIcon.new('phone-symbolic');
@@ -205,7 +212,7 @@ export function fillPhoneMenu(menu, phones, notifications, openFiles,
         if (grouped) {
             section.addMenuItem(statusRow(phones, phone, null));
         }
-        for (const create of ACTIONS) {
+        for (const create of phones.isPaused(phone) ? PAUSED_ACTIONS : ACTIONS) {
             const item = create({
                 phone, phones, notifications, openFiles,
                 icon: notifyIcon, openUri: launchUri, settings,
@@ -301,12 +308,14 @@ function statusRow(phones, phone, title) {
     if (title)
         box.add_child(new St.Label({text: title, style_class: 'atolye-form-title', x_expand: true}));
     const detail = new St.Label({
-        text: formatStatus(phones.status(phone)),
+        text: phones.isPaused(phone) ? 'Bağlantı kesildi' : formatStatus(phones.status(phone)),
         style_class: 'atolye-form-text atolye-phone-status',
         x_expand: true,
     });
     box.add_child(detail);
     item.add_child(box);
+    if (phones.isPaused(phone))
+        return item;   // durumu sormak yeniden bağlanırdı
 
     let destroyed = false;
     item.connect('destroy', () => (destroyed = true));
@@ -363,6 +372,11 @@ function controlsItem(phones, phone, icon) {
     return item;
 }
 
+const TEXT_RESULTS = {
+    plain: 'Metin yazıldı (ş, ğ, ı gibi harfler sadeleştirildi)',
+    shared: 'Metin telefonda paylaşma ekranında açıldı',
+};
+
 function clipboardActionItem(phones, phone, openFiles, icon, settings) {
     let current = {kind: 'empty', value: '', label: 'Panodan Telefona Gönder'};
     const item = actionItem(current.label,
@@ -383,8 +397,8 @@ function clipboardActionItem(phones, phone, openFiles, icon, settings) {
                     await phones.dial(phone, target.value);
                     notifyPhone(icon, 'Arama ekranı açıldı', target.value);
                 } else if (target.kind === 'text') {
-                    await phones.typeText(phone, target.value);
-                    notifyPhone(icon, 'Metin telefona gönderildi', target.value);
+                    const result = await phones.typeText(phone, target.value);
+                    notifyPhone(icon, TEXT_RESULTS[result] ?? 'Metin yazıldı', target.value);
                 }
             } catch (e) {
                 Main.notifyError('Panodan gönderilemedi', e.message);
@@ -727,6 +741,14 @@ export async function sendFilesToPhone(phones, phone, openFiles, icon, paths = [
     } catch (e) {
         progressNotification?.destroy(MessageTray.NotificationDestroyedReason.EXPIRED);
         Main.notifyError('Dosya gönderilemedi', e.message);
+    }
+}
+
+async function reconnectPhone(phones, phone) {
+    try {
+        await phones.reconnect(phone);
+    } catch (e) {
+        Main.notifyError('Yeniden bağlanılamadı', e.message);
     }
 }
 

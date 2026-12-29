@@ -7,6 +7,8 @@ import GLib from 'gi://GLib';
 import GObject from 'gi://GObject';
 import St from 'gi://St';
 import UPower from 'gi://UPowerGlib';
+import Meta from 'gi://Meta';
+import Shell from 'gi://Shell';
 
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import * as MessageTray from 'resource:///org/gnome/shell/ui/messageTray.js';
@@ -232,12 +234,12 @@ class TopBar {
         });
         this._phoneButton._delegate = {
             handleDragOver: source => {
-                if (source === Main.xdndHandler && this._phones.names.length > 0)
+                if (source === Main.xdndHandler && this._phones.activeNames.length > 0)
                     return DND.DragMotionResult.COPY_DROP;
                 return DND.DragMotionResult.CONTINUE;
             },
             acceptDrop: (source, actor) => {
-                const phone = this._phones.names[0];
+                const phone = this._phones.activeNames[0];
                 if (!phone || !actor?._uriList)
                     return false;
                 const paths = [];
@@ -269,7 +271,7 @@ class TopBar {
                     return;
                 const showBanners = this._notifSettings.get_boolean('show-banners');
                 const action = showBanners ? 'dnd-off' : 'dnd-on';
-                for (const phone of this._phones.names)
+                for (const phone of this._phones.activeNames)
                     this._phones.control(phone, action).catch(logError);
             }, this);
         } catch {
@@ -321,7 +323,7 @@ class TopBar {
 
     // Telefon bağlıyken simgesi yeşildir; kayıt sürerken kırmızı ve sürelidir.
     _syncPhone() {
-        const connected = this._phones.names.length > 0;
+        const connected = this._phones.activeNames.length > 0;
         const rec = this._phones.activeRecording();
         if (rec) {
             this._phoneIcon.remove_style_class_name('atolye-phone-connected');
@@ -335,7 +337,7 @@ class TopBar {
                         this._phoneRecTimerId = 0;
                         this._phoneRecLabel.hide();
                         this._phoneIcon.remove_style_class_name('atolye-phone-recording');
-                        if (this._phones.names.length > 0)
+                        if (this._phones.activeNames.length > 0)
                             this._phoneIcon.add_style_class_name('atolye-phone-connected');
                         return GLib.SOURCE_REMOVE;
                     }
@@ -610,6 +612,10 @@ class StatusButtons {
             [Clutter.KEY_Return, Clutter.KEY_space].includes(event.get_key_symbol())
                 ? openSearch() : Clutter.EVENT_PROPAGATE);
         Main.panel.addToStatusArea(SEARCH, searchBtn, -1, 'right');
+        Main.wm.addKeybinding('search-shortcut', this._settings,
+            Meta.KeyBindingFlags.IGNORE_AUTOREPEAT,
+            Shell.ActionMode.NORMAL | Shell.ActionMode.OVERVIEW,
+            () => openSearch());
 
         this._addButton(SHUTDOWN, 'Kapat ya da yeniden başlat', new St.Icon({
             icon_name: 'system-shutdown-symbolic',
@@ -869,6 +875,7 @@ class StatusButtons {
     }
 
     destroy() {
+        Main.wm.removeKeybinding('search-shortcut');
         if (this._waitId)
             GLib.source_remove(this._waitId);
         this._waitId = 0;

@@ -4,9 +4,11 @@ import errno
 import json
 import os
 import signal
+import shutil
 import socket
 import stat
 import struct
+import subprocess
 import tempfile
 import threading
 import unittest
@@ -570,6 +572,98 @@ class ProtocolTest(unittest.TestCase):
         self.assertIn("/usr/libexec/atolye-phone", (ROOT / "shell/mac/phone.js").read_text())
 
 
+@unittest.skipUnless(shutil.which("gjs"), "gjs yok")
+class DisconnectTest(unittest.TestCase):
+    """Kabuk modüllerini sahte yardımcı programla çalıştırır; ağa ve telefona dokunmaz."""
+
+    HELPER = """#!/bin/sh
+echo "$@" >> "%s"
+case "$1" in
+    --watch-notifications) echo '{"type":"error"}'; exec /bin/sleep 20 ;;
+    --label) echo TV ;;
+    --address) echo 192.168.1.2:5555 ;;
+esac
+"""
+    SCRIPT = """
+import GLib from 'gi://GLib';
+import {Phones} from './phone.js';
+import {PhoneNotifications} from './phone-notifications.js';
+
+const TV = 'adb-TV1-abc';
+const settings = {
+    get_string: () => '', set_string() {}, get_int: () => 10, get_boolean: () => false,
+    get_strv: () => [TV], set_strv() {}, connectObject() {}, disconnectObject() {},
+};
+const loop = new GLib.MainLoop(null, false);
+const wait = ms => new Promise(resolve => GLib.timeout_add(GLib.PRIORITY_DEFAULT, ms, () => {
+    resolve();
+    return GLib.SOURCE_REMOVE;
+}));
+let notifications = null;
+const phones = new Phones(settings, () => notifications?.syncPhones());
+phones._names.add(TV);   // ağda görünüyor
+notifications = new PhoneNotifications(phones, settings, null);
+const watching = () => Boolean(notifications._watchers.get(TV)?.handle);
+const steps = [];
+const step = () => steps.push([watching(), phones.isPaused(TV), phones.activeNames.length]);
+(async () => {
+    try {
+        await wait(300);
+        step();
+        await phones.disconnect(TV);
+        step();
+        phones._names.delete(TV);   // ağdan çıkıp geri gelmek yeniden bağlamaz
+        phones._changed();
+        phones._names.add(TV);
+        phones._fetchLabel(TV);
+        notifications.setEnabled(TV, true);
+        phones._changed();
+        await wait(300);
+        step();
+        await phones.reconnect(TV);
+        await wait(300);
+        step();
+        notifications.destroy();
+        print(JSON.stringify(steps));
+    } catch (e) {
+        printerr(e.message, e.stack);
+    }
+    loop.quit();
+})();
+loop.run();
+"""
+
+    def test_disconnected_phone_stays_disconnected(self):
+        gjs = shutil.which("gjs")
+        with tempfile.TemporaryDirectory() as name:
+            folder = Path(name)
+            log = folder / "log"
+            helper = folder / "helper"
+            helper.write_text(self.HELPER % log)
+            helper.chmod(0o755)
+            source = (ROOT / "shell/mac/phone.js").read_text()
+            (folder / "phone.js").write_text(source.replace("/usr/libexec/atolye-phone", str(helper)))
+            source = (ROOT / "shell/mac/phone-notifications.js").read_text()
+            for line in ("import St from 'gi://St';",
+                         "import * as Main from 'resource:///org/gnome/shell/ui/main.js';",
+                         "import * as MessageTray from 'resource:///org/gnome/shell/ui/messageTray.js';"):
+                self.assertIn(line, source)
+                source = source.replace(line, "")
+            (folder / "phone-notifications.js").write_text(source)
+            (folder / "test.js").write_text(self.SCRIPT)
+            # PATH'te adb yok: Phones gerçek ağı dinlemez.
+            done = subprocess.run((gjs, "-m", str(folder / "test.js")), capture_output=True,
+                                  text=True, timeout=30, env={**os.environ, "PATH": name})
+            calls = [line.split()[0] for line in log.read_text().splitlines()]
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertTrue(done.stdout, done.stderr)
+        self.assertEqual(json.loads(done.stdout), [
+            [True, False, 1], [False, True, 0], [False, True, 0], [True, False, 1]])
+        # Kesme ile yeniden bağlanma arasında telefona hiçbir şey sorulmaz.
+        self.assertEqual(calls[:3], ["--watch-notifications", "--disconnect", "--address"])
+        self.assertEqual(sorted(calls[3:]), ["--label", "--watch-notifications"])
+
+
 class EnhancementsTest(unittest.TestCase):
     def test_fuse_lru_and_forget(self):
         fake = FakePhone({"/sdcard/a.jpg": b"abc", "/sdcard/b.jpg": b"def"})
@@ -702,8 +796,6 @@ class EnhancementsTest(unittest.TestCase):
             with self.assertRaises(phone.PhoneError):
                 phone.dial("svc", "12")
 
-            phone.type_text("svc", "merhaba dunya")
-            self.assertIn("merhaba%sdunya", exec_mock.call_args.args[1])
             with self.assertRaises(phone.PhoneError):
                 phone.type_text("svc", "   ")
 
@@ -713,6 +805,35 @@ class EnhancementsTest(unittest.TestCase):
             self.assertIn("SET_TIMER", exec_mock.call_args.args[1])
             with self.assertRaises(phone.PhoneError):
                 phone.control("svc", "rm-rf")
+
+    def test_type_text_reports_what_happened(self):
+        def send(text, kind, focused, broken=lambda command: not command.isascii()):
+            commands = []
+
+            def run(_serial, command):
+                commands.append(command)
+                if command.startswith("getprop"):
+                    return f"{kind}\n  mServedInputConnection={'Remote{}' if focused else 'null'}\n"
+                if command.startswith("input text") and broken(command):
+                    return "java.lang.NullPointerException: Attempt to get length of null array"
+                return ""
+            with mock.patch.object(phone, "connect", return_value="s"), \
+                    mock.patch.object(phone, "_run_exec", side_effect=run):
+                return phone.type_text("svc", text), commands[1:]
+
+        self.assertEqual(send("merhaba dunya", "phone", True),
+                         ("typed", ["input text merhaba%sdunya 2>&1"]))
+        self.assertEqual(send("Işığı aç", "tv,nosdcard", True)[0], "plain")
+        self.assertIn("Isigi%sac", send("Işığı aç", "tv,nosdcard", True)[1][-1])
+        for text, focused in (("Işığı aç", True), ("merhaba", False)):
+            result, commands = send(text, "phone", focused)
+            self.assertEqual(result, "shared")
+            self.assertIn("android.intent.action.SEND", commands[-1])
+            self.assertIn(text, commands[-1])
+        with self.assertRaisesRegex(phone.PhoneError, "yazı alanı"):
+            send("merhaba", "tv", False)
+        with self.assertRaises(phone.PhoneError):
+            send("日本", "tv", True)
 
     def test_latest_photo_and_apps(self):
         with tempfile.TemporaryDirectory() as runtime:
