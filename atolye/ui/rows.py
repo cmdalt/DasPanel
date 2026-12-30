@@ -2,7 +2,7 @@
 
 from gi.repository import Adw, Gdk, Gio, GLib, Gtk, Pango
 
-from .. import components, macos, radio, settings, themes, userphoto
+from .. import components, macos, menuicons, radio, settings, themes, userphoto
 
 SETTLE = 250  # ms; basılı tutulan tuşun yineleme aralığından uzun
 
@@ -19,6 +19,7 @@ CSS = """
 .accent-dot:checked { outline: 2px solid currentColor; outline-offset: 2px; }
 .log { padding: 12px; }
 .cursor-shape { padding: 8px; }
+.menu-icon { background: #3a3a3c; color: #ffffff; border-radius: 8px; padding: 8px; }
 """ + "".join(f".accent-{name} {{ background: {color}; }}\n"
               for name, (_, color) in ACCENTS.items())
 
@@ -503,6 +504,69 @@ def _widget_photo(item, gsettings):
     return row
 
 
+def _menu_icon(item, gsettings):
+    """Hazır simgeler açılır listede durur; altından kullanıcının SVG dosyası seçilir."""
+    row = Adw.ActionRow()
+    preview = Gtk.Image(pixel_size=16, valign=Gtk.Align.CENTER, css_classes=["menu-icon"])
+    grid = Gtk.FlowBox(selection_mode=Gtk.SelectionMode.NONE, homogeneous=True,
+                       min_children_per_line=6, max_children_per_line=6)
+    choose = Gtk.Button(label="SVG dosyası seç…")
+    box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+    box.append(grid)
+    box.append(choose)
+    popover = Gtk.Popover(child=box)
+    button = Gtk.MenuButton(label="Değiştir", popover=popover, valign=Gtk.Align.CENTER)
+    remove = Gtk.Button(label="Varsayılan", valign=Gtk.Align.CENTER, css_classes=["flat"])
+    row.add_prefix(preview)
+    row.add_suffix(remove)
+    row.add_suffix(button)
+    row.set_activatable_widget(button)
+
+    def image(path):
+        return Gio.FileIcon.new(Gio.File.new_for_path(str(path)))
+
+    def refresh():
+        value = gsettings.get_string(item.key)
+        preview.set_from_gicon(image(menuicons.find(item.key, value)))
+        remove.set_visible(bool(value))
+        row.set_subtitle("Kendi SVG dosyan" if value.endswith(".svg")
+                         else dict(menuicons.BUILTIN).get(value, "") if value else "Varsayılan")
+
+    def pick(name):
+        popover.popdown()
+        if name == menuicons.DEFAULTS[item.key]:
+            gsettings.reset(item.key)
+        else:
+            gsettings.set_string(item.key, name)
+
+    def finished(dialog, result):
+        try:
+            file = dialog.open_finish(result)
+        except GLib.Error:
+            return  # Kullanıcı vazgeçti
+        try:
+            gsettings.set_string(item.key, menuicons.store(file.get_path() or ""))
+        except ValueError as error:
+            row.set_subtitle(str(error))
+
+    def open_file(*_):
+        popover.popdown()
+        svg = Gtk.FileFilter(name="SVG simgeleri")
+        svg.add_mime_type("image/svg+xml")
+        Gtk.FileDialog(title=f"{item.title} simgesi seç", default_filter=svg).open(
+            row.get_root(), None, finished)
+
+    for name, label in menuicons.BUILTIN:
+        icon = Gtk.Button(child=Gtk.Image(gicon=image(menuicons.builtin_path(name)), pixel_size=20),
+                          tooltip_text=label, css_classes=["flat"])
+        icon.connect("clicked", lambda *_, name=name: pick(name))
+        grid.append(icon)
+    _follow(row, gsettings, item.key, refresh)
+    choose.connect("clicked", open_file)
+    remove.connect("clicked", lambda *_: gsettings.reset(item.key))
+    return row
+
+
 def _station_dialog(parent, station, save):
     """save(ad, adres) geçersiz değerde ValueError verir; iletisi pencerede gösterilir."""
     name = Adw.EntryRow(title="Ad", text=station[0] if station else "")
@@ -632,6 +696,7 @@ _BUILDERS = {
     "xkb-switch": _xkb_switch, "spin": _spin,
     "font": _font, "accent": _accent, "buttons": _buttons, "wallpaper": _wallpaper,
     "text": _text, "photo": _photo, "widget-photo": _widget_photo,
+    "menu-icon": _menu_icon,
     "monitor-choice": _monitor_choice, "monitor-spin": _monitor_spin,
     "app-gap": _app_gap,
     "order": _order, "stations": _stations,

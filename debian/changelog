@@ -1,3 +1,67 @@
+atolye (20.01.10) unstable; urgency=medium
+
+  * Pil, Wi-Fi, Denetim Merkezi ve güç simgeleri dolu beyaz
+
+ -- Atolye Developers <atolye@localhost>  Thu, 31 Dec 2026 00:42:07 +0100
+
+atolye (20.01.09) unstable; urgency=medium
+
+  * Devices ve Timer simgeleri Files ve Github gibi dolu beyaz
+
+ -- Atolye Developers <atolye@localhost>  Thu, 31 Dec 2026 00:40:22 +0100
+
+atolye (20.01.08) unstable; urgency=medium
+
+  * Files, Devices, Timer ve Github menülerinin simgeleri Top Panel
+    ayarlarından değiştirilebiliyor; hazır simgeler ve kendi SVG dosyan
+    kullanılabiliyor
+
+ -- Atolye Developers <atolye@localhost>  Thu, 31 Dec 2026 00:28:21 +0100
+
+atolye (20.01.07) unstable; urgency=medium
+
+  * Files menüsü daha soldan başlıyor; sol boşluğu Üst Çubuk ayarlarından
+    değiştirilebiliyor
+
+ -- Atolye Developers <atolye@localhost>  Thu, 31 Dec 2026 00:24:13 +0100
+
+atolye (20.01.06) unstable; urgency=medium
+
+  * Üst çubukta simgeler adların önüne alındı, Devices simgesi artık yeşil
+    olmuyor
+
+ -- Atolye Developers <atolye@localhost>  Thu, 31 Dec 2026 00:21:34 +0100
+
+atolye (20.01.05) unstable; urgency=medium
+
+  * Devices ve Timer simgeleri yenilendi
+
+ -- Atolye Developers <atolye@localhost>  Thu, 31 Dec 2026 00:19:03 +0100
+
+atolye (20.01.04) unstable; urgency=medium
+
+  * Files menüsünün sol boşluğu artırıldı
+
+ -- Atolye Developers <atolye@localhost>  Thu, 31 Dec 2026 00:11:14 +0100
+
+atolye (20.01.03) unstable; urgency=medium
+
+  * Üst çubuk menülerinin aralığı ayarlanabilir
+
+ -- Atolye Developers <atolye@localhost>  Wed, 30 Dec 2026 23:47:15 +0100
+
+atolye (20.01.02) unstable; urgency=medium
+
+  * Üst çubuk simgelerine ad eklendi
+
+ -- Atolye Developers <atolye@localhost>  Wed, 30 Dec 2026 23:39:35 +0100
+
+atolye (20.01.01) unstable; urgency=medium
+
+  * yeni
+
+ -- Atolye Developers <atolye@localhost>  Wed, 30 Dec 2026 23:35:20 +0100
+
 atolye (15.15.16) unstable; urgency=medium
 
   * Panodaki metni telefona ve TV'ye gönderme düzeltildi

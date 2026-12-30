@@ -383,6 +383,26 @@ class Ui(unittest.TestCase):
             self.assertEqual(gsettings.get_string("widget-photo"), "")
             self.assertFalse(remove.get_visible())
 
+    def test_menu_icon_picker(self):
+        if not settings.has_key(catalog.MAC_SCHEMA, "menu-icon-files"):
+            self.skipTest("Mac düzeni şeması derlenmemiş")
+        gsettings = settings.get_settings(catalog.MAC_SCHEMA)
+        row = rows.build(self.item("menu-icon-files", catalog.MAC_SCHEMA))
+        button = next(b for b in children(row) if isinstance(b, Gtk.MenuButton))
+        icons = {b.get_tooltip_text(): b for b in children(button.get_popover())
+                 if isinstance(b, Gtk.Button)}
+        remove = next(b for b in children(row) if isinstance(b, Gtk.Button)
+                      and b.get_label() == "Varsayılan")
+        self.assertFalse(remove.get_visible())
+        icons["Ev"].emit("clicked")
+        self.assertEqual(gsettings.get_string("menu-icon-files"), "atolye-menu-home")
+        self.assertEqual(row.get_subtitle(), "Ev")
+        icons["Klasör"].emit("clicked")
+        self.assertIsNone(gsettings.get_user_value("menu-icon-files"))
+        icons["Ev"].emit("clicked")
+        remove.emit("clicked")
+        self.assertEqual(gsettings.get_string("menu-icon-files"), "")
+
     def test_magnification_switch(self):
         if not settings.has_key(catalog.PANEL, "animate-appicon-hover"):
             self.skipTest("panel şeması derlenmemiş")

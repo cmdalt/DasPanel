@@ -65,16 +65,17 @@ export class TimexTimer {
             opacity: () => this.opacity,
         });
 
-        // Çubukta yalnızca kum saati durur; kalan süre menüdedir, yazı alarmda çıkar.
+        // Çubukta yalnızca kronometre simgesi durur; kalan süre menüdedir, yazı alarmda çıkar.
         this.actor = new St.BoxLayout({
             style_class: 'atolye-timex-box',
             y_align: Clutter.ActorAlign.CENTER,
         });
-        this.actor.add_child(new St.Icon({
+        this.icon = new St.Icon({
             gicon: Gio.icon_new_for_string(`${path}/icons/atolye-mac-timer-symbolic.svg`),
             style_class: 'system-status-icon atolye-timex-icon',
             y_align: Clutter.ActorAlign.CENTER,
-        }));
+        });
+        this.actor.add_child(this.icon);
         this.label = new St.Label({
             style_class: 'atolye-timex-label',
             y_align: Clutter.ActorAlign.CENTER,
@@ -128,7 +129,7 @@ export class TimexTimer {
             this._settings.get_int('timex-snooze-minutes')));
     }
 
-    // Kart masaüstünde yoksa üst çubuktaki kum saatinden büyür.
+    // Kart masaüstünde yoksa üst çubuktaki kronometre simgesinden büyür.
     _showAlarm() {
         this._menu?.close(false);
         const [x, y] = this.actor.get_transformed_position();

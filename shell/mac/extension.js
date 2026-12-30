@@ -187,6 +187,7 @@ class TopBar {
         this._path = path;
         this._settings = settings;
         this._written = new Set();
+        this._menuButtons = [];
         const panel = Main.panel;
         panel.add_style_class_name('atolye-mac-bar');
         this._frost = new FrostedBar();
@@ -194,14 +195,13 @@ class TopBar {
 
         // Sol üstteki klasör simgesi; klasörleri ve çöp kutusunu açar
         const logoIcon = new St.Icon({
-            gicon: this._icon('atolye-mac-folder-symbolic', 'folder-open-symbolic'),
             style_class: 'system-status-icon atolye-mac-logo',
         });
-        this._addMenuWidget(LOGO, 0, logoIcon, menu => this._fillPlaces(menu));
+        this._addMenuWidget(LOGO, 0, logoIcon, menu => this._fillPlaces(menu), 'Files');
         // atolye-start uyumluluğu
         Main.panel.statusArea[LOGO].menuRow = () => ['search', 'settings', 'lock', 'shutdown'];
 
-        // Klasörün yanındaki telefon simgesi; bildirimler ve dosyalar
+        // Klasörün yanındaki cihazlar simgesi; telefon simgesi menüde ve bildirimlerde kalır
         const phoneIcon = this._icon('atolye-mac-phone-symbolic', 'phone-symbolic');
         this._phoneGicon = phoneIcon;
         this._phoneRecTimerId = 0;
@@ -213,7 +213,6 @@ class TopBar {
             () => this._notifyPairingReady());
         this._phoneNotifications = new PhoneNotifications(this._phones, settings, phoneIcon);
         this._phoneIcon = new St.Icon({
-            gicon: phoneIcon,
             style_class: 'system-status-icon atolye-mac-logo',
         });
         this._phoneRecLabel = new St.Label({
@@ -231,7 +230,7 @@ class TopBar {
                 menu, this._phones, this._phoneNotifications,
                 (name, folders) => openPhone(this._phones, name, folders),
                 phoneIcon, openUri, null, {settings, expandPair});
-        });
+        }, 'Devices');
         this._phoneButton._delegate = {
             handleDragOver: source => {
                 if (source === Main.xdndHandler && this._phones.activeNames.length > 0)
@@ -281,16 +280,19 @@ class TopBar {
 
         this._timex = new TimexTimer(this._path, this._settings);
         const timexBtn = this._addMenuWidget(
-            TIMEX_MENU, 2, this._timex.actor, menu => this._timex.fillMenu(menu));
+            TIMEX_MENU, 2, this._timex.actor, menu => this._timex.fillMenu(menu), 'Timer');
         this._timex.attach(timexBtn);
         this.timer = this._timex;
 
         // Zamanlayıcının yanındaki GitHub simgesi; depolar
         this._github = new GitHub(settings);
-        this._addMenuWidget(GITHUB, 3, new St.Icon({
-            gicon: this._icon('atolye-mac-github-symbolic', 'folder-remote-symbolic'),
-            style_class: 'system-status-icon atolye-mac-logo',
-        }), menu => fillGithubMenu(menu, this._github, openUri)).accessible_name = 'GitHub';
+        const githubIcon = new St.Icon({style_class: 'system-status-icon atolye-mac-logo'});
+        this._addMenuWidget(GITHUB, 3, githubIcon, menu => fillGithubMenu(menu, this._github, openUri), 'Github');
+
+        this._followIcon(logoIcon, 'files', 'atolye-mac-folder-symbolic', 'folder-open-symbolic');
+        this._followIcon(this._phoneIcon, 'devices', 'atolye-mac-devices-symbolic', 'computer-symbolic');
+        this._followIcon(this._timex.icon, 'timer', 'atolye-mac-timer-symbolic', 'alarm-symbolic');
+        this._followIcon(githubIcon, 'github', 'atolye-mac-github-symbolic', 'folder-remote-symbolic');
 
         this.arrange();
         // Kilit ekranından dönünce GNOME öğeleri kendi yerine koyar.
@@ -301,6 +303,8 @@ class TopBar {
         settings.connectObject(
             'changed', () => this._apply(),
             'changed::clock-in-status', () => this.arrange(),
+            'changed::menu-spacing', () => this._applyMenuSpacing(),
+            'changed::menu-start', () => this._applyMenuSpacing(),
             'changed::bar-height', () => this._applyStyle(),
             'changed::custom-opacity', () => this._applyStyle(),
             'changed::bar-opacity', () => this._applyStyle(),
@@ -321,12 +325,11 @@ class TopBar {
         }
     }
 
-    // Telefon bağlıyken simgesi yeşildir; kayıt sürerken kırmızı ve sürelidir.
+    // Cihazlar simgesi ekran kaydı sürerken kırmızı ve sürelidir.
     _syncPhone() {
         const connected = this._phones.activeNames.length > 0;
         const rec = this._phones.activeRecording();
         if (rec) {
-            this._phoneIcon.remove_style_class_name('atolye-phone-connected');
             this._phoneIcon.add_style_class_name('atolye-phone-recording');
             this._phoneRecLabel.text = formatDuration(this._phones.recordingElapsedSeconds(rec.name));
             this._phoneRecLabel.show();
@@ -337,8 +340,6 @@ class TopBar {
                         this._phoneRecTimerId = 0;
                         this._phoneRecLabel.hide();
                         this._phoneIcon.remove_style_class_name('atolye-phone-recording');
-                        if (this._phones.activeNames.length > 0)
-                            this._phoneIcon.add_style_class_name('atolye-phone-connected');
                         return GLib.SOURCE_REMOVE;
                     }
                     this._phoneRecLabel.text = formatDuration(
@@ -351,10 +352,6 @@ class TopBar {
             this._stopPhoneRecTimer();
             this._phoneIcon.remove_style_class_name('atolye-phone-recording');
             this._phoneRecLabel.hide();
-            if (connected)
-                this._phoneIcon.add_style_class_name('atolye-phone-connected');
-            else
-                this._phoneIcon.remove_style_class_name('atolye-phone-connected');
             this._phoneButton.accessible_name = connected ? 'Telefon (bağlı)' : 'Telefon';
         }
         this._phoneNotifications?.syncPhones();
@@ -385,6 +382,21 @@ class TopBar {
         this._pairingSource.addNotification(notification);
     }
 
+    // Menünün simgesi ayardan gelir: boşsa varsayılan, .svg ise kullanıcının dosyası, yoksa hazır simge.
+    _followIcon(icon, menu, name, fallback) {
+        const key = `menu-icon-${menu}`;
+        const sync = () => {
+            const chosen = GLib.path_get_basename(this._settings.get_string(key) || '.');
+            const path = chosen.endsWith('.svg')
+                ? GLib.build_filenamev([GLib.get_user_data_dir(), 'atolye', 'simgeler', chosen])
+                : `${this._path}/icons/${chosen}-symbolic.svg`;
+            icon.gicon = GLib.file_test(path, GLib.FileTest.IS_REGULAR)
+                ? Gio.icon_new_for_string(path) : this._icon(name, fallback);
+        };
+        this._settings.connectObject(`changed::${key}`, sync, this);
+        sync();
+    }
+
     _icon(name, fallback) {
         const iconPath = `${this._path}/icons/${name}.svg`;
         if (GLib.file_test(iconPath, GLib.FileTest.EXISTS))
@@ -401,13 +413,38 @@ class TopBar {
         this._quiet.add(button);
     }
 
-    _addMenuWidget(role, position, child, fill) {
+    // Çubukta önce simge, hemen sağında ad durur.
+    _addMenuWidget(role, position, child, fill, title) {
         const button = new PanelMenu.Button(0, role);
-        button.add_child(child);
+        const box = new St.BoxLayout({style_class: 'atolye-mac-titled'});
+        box.add_child(child);
+        box.add_child(new St.Label({text: title, y_align: Clutter.ActorAlign.CENTER}));
+        button.add_child(box);
+        button.accessible_name = title;
         button.menu.setSourceAlignment(0);
         refillOnOpen(button.menu, fill);
         Main.panel.addToStatusArea(role, button, position, 'left');
+        this._menuButtons.push(button);
+        this._spaceMenu(button);
         return button;
+    }
+
+    // Aradaki boşluğun yarısı her düğmenin iki yanına konur. İlk menünün solunda
+    // ekran kenarına uzaklık durur; düğmenin içinde olduğundan köşe tıklanabilir kalır.
+    _spaceMenu(button) {
+        const side = this._settings.get_int('menu-spacing') / 2;
+        const first = button === this._menuButtons[0];
+        const outer = first ? 0 : side;
+        button.set_style(`-natural-hpadding: ${outer}px; -minimum-hpadding: ${outer}px;`);
+        if (first) {
+            const start = this._settings.get_int('menu-start');
+            button.get_first_child().set_style(`padding-left: ${start}px; padding-right: ${side}px;`);
+        }
+        button.queue_relayout(); // St bu özelliklerin değişmesini yerleşim değişikliği saymaz
+    }
+
+    _applyMenuSpacing() {
+        this._menuButtons.forEach(button => this._spaceMenu(button));
     }
 
     // Dosyalar uygulamasının kenar çubuğu: aynı sıra, simgeler ve adlar.
@@ -556,6 +593,18 @@ class TopBar {
 
 // Sağ üst durum simgeleri: Pil, Wi-Fi, Spotlight (Arama), Denetim Merkezi ve Tarih/Saat.
 
+// GNOME'un pil ve Wi-Fi simgesinin dolu karşılığı; karşılığı yoksa null, temanınki kalır.
+function solidIcon(path, name) {
+    const file = name
+        ?.replace(/^battery-level-(\d+)(-charging)?(-charged)?-symbolic$/, 'atolye-battery-$1$2')
+        .replace(/^network-wireless-signal-(\w+)-symbolic$/, 'atolye-wifi-$1');
+    if (!file || file === name)
+        return null;
+    const iconPath = `${path}/icons/${file}-symbolic.svg`;
+    return GLib.file_test(iconPath, GLib.FileTest.IS_REGULAR)
+        ? Gio.icon_new_for_string(iconPath) : null;
+}
+
 class StatusButtons {
     constructor(path, settings) {
         this._path = path;
@@ -618,7 +667,7 @@ class StatusButtons {
             () => openSearch());
 
         this._addButton(SHUTDOWN, 'Kapat ya da yeniden başlat', new St.Icon({
-            icon_name: 'system-shutdown-symbolic',
+            gicon: Gio.icon_new_for_string(`${this._path}/icons/atolye-mac-power-symbolic.svg`),
             style_class: 'system-status-icon',
         }), menu => this._fillShutdown(menu)).add_style_class_name('atolye-mac-shutdown');
         // GNOME'un Denetim Merkezi'ndeki kapatma düğmesi; menüsü sistem satırının menüsüdür.
@@ -682,7 +731,9 @@ class StatusButtons {
         this._wifi = toggle;
         const settings = this._settings;
         const icon = new St.Icon({style_class: 'system-status-icon'});
-        toggle.bind_property('icon-name', icon, 'icon-name', GObject.BindingFlags.SYNC_CREATE);
+        toggle.bind_property_full('icon-name', icon, 'gicon', GObject.BindingFlags.SYNC_CREATE,
+            (_binding, name) => [true, solidIcon(this._path, name) ?? Gio.ThemedIcon.new(name || 'network-wireless-symbolic')],
+            null);
         const button = this._addButton(WIFI, 'Wi-Fi', icon, menu => this._fillWifi(menu));
         button.menu.connect('open-state-changed', (_menu, isOpen) => {
             if (isOpen && toggle._client)
@@ -786,8 +837,11 @@ class StatusButtons {
 
     _mirrorIcon(indicator) {
         const icon = new St.Icon({style_class: 'system-status-icon'});
-        for (const property of ['gicon', 'fallback-icon-name'])
-            indicator.bind_property(property, icon, property, GObject.BindingFlags.SYNC_CREATE);
+        indicator.bind_property('fallback-icon-name', icon, 'fallback-icon-name',
+            GObject.BindingFlags.SYNC_CREATE);
+        indicator.bind_property_full('gicon', icon, 'gicon', GObject.BindingFlags.SYNC_CREATE,
+            (_binding, gicon) => [true, solidIcon(this._path, gicon?.get_names?.()[0]) ?? gicon],
+            null);
         return icon;
     }
 

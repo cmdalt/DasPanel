@@ -13,7 +13,7 @@ from gi.repository import GLib
 
 os.environ["GSETTINGS_BACKEND"] = "memory"
 
-from atolye import catalog, components, macos, maintenance, profiles, radio, scaffold, settings, shell, themes  # noqa: E402
+from atolye import catalog, components, macos, maintenance, menuicons, profiles, radio, scaffold, settings, shell, themes  # noqa: E402
 
 
 class Buttons(unittest.TestCase):
@@ -265,6 +265,7 @@ class ShellBuild(unittest.TestCase):
         self.assertTrue((mac_dir / "phone-menu.js").is_file())
         self.assertTrue((mac_dir / "phone-notifications.js").is_file())
         self.assertTrue((mac_dir / "icons" / "atolye-mac-phone-symbolic.svg").is_file())
+        self.assertTrue((mac_dir / "icons" / "atolye-mac-devices-symbolic.svg").is_file())
         phone_menu_src = (mac_dir / "phone-menu.js").read_text(encoding="utf-8")
         self.assertIn("Son Fotoğrafı Kopyala", phone_menu_src)
         self.assertIn("atolye-phone-controls", phone_menu_src)
@@ -463,6 +464,41 @@ class ShellBuild(unittest.TestCase):
             {"title": "Haberler", "artist": ""}, False, True, True, False,
             "http://h/a", "https://h/b", None])
 
+    def test_menu_icons(self):
+        for name, _ in menuicons.BUILTIN:
+            self.assertTrue(menuicons.builtin_path(name).is_file(), name)
+        head = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"'
+        with tempfile.TemporaryDirectory() as home, \
+                mock.patch.dict(os.environ, {"XDG_DATA_HOME": home}):
+            source = Path(home) / "simge.svg"
+
+            def store(text):
+                source.write_text(text, encoding="utf-8")
+                name = menuicons.store(source)
+                path = menuicons.find("menu-icon-files", name)
+                self.assertEqual(path.name, name)
+                return name, path.read_text(encoding="utf-8")
+
+            name, text = store(head + '><path d="M0 0h9v9z"/></svg>')  # rengi yazılmamış
+            self.assertTrue(name.endswith("-symbolic.svg"))
+            self.assertIn('fill="#ffffff"', text)
+            name, text = store(head + ' fill="none" stroke="currentColor"><path d="M0 0h9v9"/></svg>')
+            self.assertFalse(name.endswith("-symbolic.svg"))  # çizgi simge doldurulmaz
+            self.assertIn('fill="none"', text)
+            self.assertIn('stroke="#ffffff"', text)
+            name, text = store(head + '><path fill="#f00" d="M0 0h9v9z"/>'
+                                      '<path style="fill:#00f" d="M0 0h2v9z"/></svg>')
+            self.assertFalse(name.endswith("-symbolic.svg"))
+            self.assertIn("#f00", text)
+            self.assertIn("fill:#00f", text)
+            for broken in ("merhaba", "<html/>", "<svg/>"):
+                source.write_text(broken, encoding="utf-8")
+                with self.assertRaises(ValueError):
+                    menuicons.store(source)
+            default = menuicons.builtin_path("atolye-mac-folder")
+            for value in ("", "yok", "yok.svg", "../../simge.svg"):
+                self.assertEqual(menuicons.find("menu-icon-files", value), default)
+
     def test_macos_preset_and_widget_photo(self):
         from gi.repository import GdkPixbuf
         # Bellekteki ayarlar bütün testlerde ortaktır; düzen sonraki testlere kalmasın.
@@ -481,6 +517,7 @@ class ShellBuild(unittest.TestCase):
             self.assertFalse(panel.get_boolean("intellihide-hide-from-monitor-windows"))
             self.assertEqual(panel.get_string("intellihide-behaviour"), "ALL_WINDOWS")
             self.assertEqual(mac.get_int("bar-height"), 28)
+            self.assertEqual(mac.get_int("menu-start"), 12)
             self.assertTrue(mac.get_boolean("show-timex"))
             self.assertTrue(mac.get_boolean("show-widgets"))
             self.assertFalse(mac.get_boolean("widgets-locked"))

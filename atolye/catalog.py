@@ -37,7 +37,7 @@ LEFT_CONFLICTS = ("altwin:swap_alt_win", "altwin:ctrl_alt_win", "altwin:ctrl_win
 @dataclass(frozen=True)
 class Item:
     kind: str  # switch, choice, spin, font, theme, accent, buttons, caps, xkb, xkb-switch, wallpaper,
-    # text, photo, monitor-choice, monitor-spin, app-gap, order, stations
+    # text, photo, widget-photo, menu-icon, monitor-choice, monitor-spin, app-gap, order, stations
     schema: str
     key: str
     title: str
@@ -428,6 +428,10 @@ COMPONENT_PAGES = (
         Group("Üst Çubuk", (
             Item("spin", MAC_SCHEMA, "bar-opacity", "Üst çubuk opaklığı",
                  "0 zeminsiz, 1 opak", range=(0, 1, 0.05, 2)),
+            Item("spin", MAC_SCHEMA, "menu-start", "Files menüsünün sol boşluğu (piksel)",
+                 "Ekranın sol kenarına uzaklık", range=(0, 100, 1, 0)),
+            Item("spin", MAC_SCHEMA, "menu-spacing", "Menülerin arası (piksel)",
+                 "Files, Devices, Timer ve Github arasındaki boşluk", range=(0, 60, 2, 0)),
             switch(MAC_SCHEMA, "show-phone", "Telefon",
                    "Klasör simgesinin yanında telefonun bildirimleri ve dosyaları"),
             switch(MAC_SCHEMA, "show-github", "GitHub",
@@ -450,6 +454,12 @@ COMPONENT_PAGES = (
                  )),
         ), switch=(MAC, "Mac üst çubuğunu kullan",
                    "Klasör menüsü, Timer, Spotlight ve Denetim Merkezi")),
+        Group("Menü Simgeleri", (
+            Item("menu-icon", MAC_SCHEMA, "menu-icon-files", "Files"),
+            Item("menu-icon", MAC_SCHEMA, "menu-icon-devices", "Devices"),
+            Item("menu-icon", MAC_SCHEMA, "menu-icon-timer", "Timer"),
+            Item("menu-icon", MAC_SCHEMA, "menu-icon-github", "Github"),
+        ), "Hazır simgelerden seç ya da kendi SVG dosyanı ekle"),
         Group("Üst Çubuk Simge Aralığı", (
             Item("spin", TOPBAR_SCHEMA, "icon-spacing", "Durum simgelerinin arası (piksel)",
                  "0 iken simgeler bitişik durur", range=(0, 60, 1, 0)),

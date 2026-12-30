@@ -6,6 +6,32 @@
       <default>28</default>
       <summary>Üst panelin kalınlığı (piksel); değiştirilmediyse temanınki kullanılır</summary>
     </key>
+    <key name="menu-spacing" type="i">
+      <range min="0" max="60"/>
+      <default>18</default>
+      <summary>Üst çubuğun solundaki menülerin arası (piksel)</summary>
+    </key>
+    <key name="menu-start" type="i">
+      <range min="0" max="100"/>
+      <default>12</default>
+      <summary>İlk menünün (Files) ekranın sol kenarına uzaklığı (piksel)</summary>
+    </key>
+    <key name="menu-icon-files" type="s">
+      <default>''</default>
+      <summary>Files menüsünün simgesi; hazır simge adı ya da ~/.local/share/atolye/simgeler içindeki SVG</summary>
+    </key>
+    <key name="menu-icon-devices" type="s">
+      <default>''</default>
+      <summary>Devices menüsünün simgesi; hazır simge adı ya da ~/.local/share/atolye/simgeler içindeki SVG</summary>
+    </key>
+    <key name="menu-icon-timer" type="s">
+      <default>''</default>
+      <summary>Timer menüsünün simgesi; hazır simge adı ya da ~/.local/share/atolye/simgeler içindeki SVG</summary>
+    </key>
+    <key name="menu-icon-github" type="s">
+      <default>''</default>
+      <summary>Github menüsünün simgesi; hazır simge adı ya da ~/.local/share/atolye/simgeler içindeki SVG</summary>
+    </key>
     <key name="custom-opacity" type="b">
       <default>true</default>
       <summary>Üst panelin opaklığını bar-opacity belirlesin</summary>

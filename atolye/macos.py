@@ -124,6 +124,8 @@ def apply_preset(monitor_count=1):
 
     # Üst çubuk ve masaüstü araç takımları
     _set(MAC, "bar-height", lambda s, k: s.set_int(k, 28))
+    _set(MAC, "menu-start", lambda s, k: s.set_int(k, 12))
+    _set(MAC, "menu-spacing", lambda s, k: s.set_int(k, 18))
     _set(MAC, "custom-opacity", lambda s, k: s.set_boolean(k, True))
     _set(MAC, "bar-opacity", lambda s, k: s.set_double(k, 0.0))
     _set(MAC, "clock-in-status", lambda s, k: s.set_boolean(k, True))

@@ -44,6 +44,7 @@
 }
 #panel.atolye-mac-bar .panel-button.clock-display .clock { font-weight: 500; }
 #panel.atolye-mac-bar .atolye-mac-logo { icon-size: 16px; }
+#panel.atolye-mac-bar .atolye-mac-titled { spacing: 0; }
 
 /* Üst çubukta vurgu yok: ne üstüne gelince, ne tıklayınca, ne de menü açıkken */
 #panel.atolye-mac-bar .panel-button,
@@ -368,7 +369,6 @@
 
 /* Telefon simgesi (bağlıyken yeşil, kayıtta kırmızı) ve menüsü */
 #panel.atolye-mac-bar .atolye-phone-box { spacing: 4px; }
-#panel.atolye-mac-bar .panel-button .atolye-phone-connected { color: #30d158; }
 #panel.atolye-mac-bar .panel-button .atolye-phone-recording { color: #ff453a; }
 #panel.atolye-mac-bar .atolye-phone-rec-label {
     color: #ff453a;
