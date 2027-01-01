@@ -19,6 +19,16 @@ MAX_SIZE = 512 * 1024
 DEFAULTS = {
     "menu-icon-files": "atolye-mac-folder", "menu-icon-devices": "atolye-mac-devices",
     "menu-icon-timer": "atolye-mac-timer", "menu-icon-github": "atolye-mac-github",
+    "menu-icon-terminal": "atolye-menu-terminal", "menu-icon-search": "atolye-menu-search",
+    "menu-icon-control-center": "atolye-control-center", "menu-icon-shutdown": "atolye-mac-power",
+    "menu-icon-battery": "atolye-battery-100", "menu-icon-wifi": "atolye-wifi-excellent",
+    "menu-icon-clock": None,  # saatin yalnızca yazısı vardır
+}
+# Varsayılanı tek bir simge olmayanların açıklaması
+DEFAULT_TEXTS = {
+    "menu-icon-battery": "Varsayılan, doluluğa göre değişir",
+    "menu-icon-wifi": "Varsayılan, sinyale göre değişir",
+    "menu-icon-clock": "Simge yok",
 }
 BUILTIN = (
     ("atolye-mac-folder", "Klasör"), ("atolye-menu-folder-fill", "Dolu klasör"),
@@ -32,7 +42,9 @@ BUILTIN = (
     ("atolye-menu-branch", "Dal"), ("atolye-menu-terminal", "Terminal"),
     ("atolye-menu-star", "Yıldız"), ("atolye-menu-heart", "Kalp"),
     ("atolye-menu-bolt", "Şimşek"), ("atolye-menu-grid", "Izgara"),
-    ("atolye-menu-menu", "Menü"),
+    ("atolye-menu-menu", "Menü"), ("atolye-menu-search", "Büyüteç"),
+    ("atolye-control-center", "Denetim Merkezi"), ("atolye-mac-power", "Güç"),
+    ("atolye-battery-100", "Pil"), ("atolye-wifi-excellent", "Wi-Fi"),
 )
 
 _SHAPES = {"path", "rect", "circle", "ellipse", "polygon", "polyline", "line", "text", "use"}
@@ -47,11 +59,22 @@ def builtin_path(name):
     return components.directory() / components.MAC.uuid / "icons" / f"{name}-symbolic.svg"
 
 
-def find(key, value):
-    """Gösterilecek dosya; seçilen simge yoksa menünün varsayılanı. GNOME Shell de böyle seçer."""
+def chosen(value):
+    """Seçilen simgenin dosyası; seçilmediyse ya da dosya yoksa None."""
     name = Path(value).name
     path = folder() / name if name.endswith(".svg") else builtin_path(name)
-    return path if name and path.is_file() else builtin_path(DEFAULTS[key])
+    return path if name and path.is_file() else None
+
+
+def find(key, value):
+    """Gösterilecek dosya; seçilen simge yoksa öğenin varsayılanı, o da yoksa None.
+
+    GNOME Shell de böyle seçer.
+    """
+    path = chosen(value)
+    if path:
+        return path
+    return builtin_path(DEFAULTS[key]) if DEFAULTS[key] else None
 
 
 def _neutral(color):

@@ -1,0 +1,7 @@
+{
+  "uuid": "atolye-windows@atolye.org",
+  "name": "Atölye Pencere Belleği",
+  "description": "Uygulama pencerelerini son bırakıldıkları yerde ve boyutta açar.",
+  "shell-version": ["46", "47", "48"],
+  "version": 1
+}

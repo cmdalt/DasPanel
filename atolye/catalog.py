@@ -8,7 +8,7 @@ Sistemdeki GNOME sürümünde bulunmayan anahtarlar arayüzde gösterilmez.
 from dataclasses import dataclass
 
 from .components import GESTURES, MAC, PANEL as PANEL_COMPONENT, START, \
-    TERMINAL, TOPBAR, USER_SCHEMA
+    TERMINAL, TOPBAR, USER_SCHEMA, WINDOWS
 from .settings import LEFT_KEYS
 
 IFACE = "org.gnome.desktop.interface"
@@ -33,11 +33,20 @@ LEFT_CONFLICTS = ("altwin:swap_alt_win", "altwin:ctrl_alt_win", "altwin:ctrl_win
                   "altwin:alt_win", "altwin:meta_win", "altwin:left_meta_win",
                   "altwin:hyper_win", "ctrl:lctrl_meta")
 
+# Üst çubuktaki öğeler: (ad, başlık)
+BAR_ITEMS = (
+    ("files", "Files"), ("devices", "Devices"), ("timer", "Timer"), ("github", "Github"),
+    ("terminal", "Terminal"), ("battery", "Pil"), ("wifi", "Wi-Fi"),
+    ("search", "Spotlight (Arama)"), ("clock", "Tarih ve saat"),
+    ("control-center", "Denetim Merkezi"), ("shutdown", "Güç düğmesi"),
+)
+
 
 @dataclass(frozen=True)
 class Item:
     kind: str  # switch, choice, spin, font, theme, accent, buttons, caps, xkb, xkb-switch, wallpaper,
-    # text, photo, widget-photo, menu-icon, monitor-choice, monitor-spin, app-gap, order, stations
+    # text, photo, widget-photo, menu-icon, monitor-choice, monitor-spin, app-gap, bar-items,
+    # bar-apps, stations
     schema: str
     key: str
     title: str
@@ -171,7 +180,8 @@ PAGES = (
                    ("click", "Tıklayınca"),
                    ("sloppy", "Fare üzerine gelince"),
                    ("mouse", "Fareyi izle, boşlukta bırak")),
-        )),
+        ), switch=(WINDOWS, "Pencerelerin yerini ve boyutunu hatırla",
+                   "Uygulamalar son bırakıldıkları yerde ve boyutta açılır")),
     )),
     Page("terminal", "Terminal", "utilities-terminal-symbolic", (
         Group("Şeffaflık ve Bulanıklık", (
@@ -428,14 +438,16 @@ COMPONENT_PAGES = (
         Group("Üst Çubuk", (
             Item("spin", MAC_SCHEMA, "bar-opacity", "Üst çubuk opaklığı",
                  "0 zeminsiz, 1 opak", range=(0, 1, 0.05, 2)),
-            Item("spin", MAC_SCHEMA, "menu-start", "Files menüsünün sol boşluğu (piksel)",
+            Item("spin", MAC_SCHEMA, "menu-start", "Soldaki ilk öğenin boşluğu (piksel)",
                  "Ekranın sol kenarına uzaklık", range=(0, 100, 1, 0)),
             Item("spin", MAC_SCHEMA, "menu-spacing", "Menülerin arası (piksel)",
                  "Files, Devices, Timer ve Github arasındaki boşluk", range=(0, 60, 2, 0)),
             switch(MAC_SCHEMA, "show-phone", "Telefon",
-                   "Klasör simgesinin yanında telefonun bildirimleri ve dosyaları"),
+                   "Telefonun bildirimleri ve dosyaları"),
             switch(MAC_SCHEMA, "show-github", "GitHub",
-                   "Zamanlayıcının yanında GitHub depolarının listesi"),
+                   "GitHub depolarının listesi"),
+            switch(MAC_SCHEMA, "show-terminal", "Terminal",
+                   "Basınca terminal açar"),
             switch(MAC_SCHEMA, "show-wifi", "Wi-Fi"),
             switch(MAC_SCHEMA, "show-battery", "Pil"),
             switch(IFACE, "show-battery-percentage", "Pil yüzdesini göster"),
@@ -443,22 +455,15 @@ COMPONENT_PAGES = (
             switch(MAC_SCHEMA, "show-control-center", "Denetim Merkezi"),
             switch(MAC_SCHEMA, "show-shutdown", "Güç düğmesi",
                    "Kapalıyken Denetim Merkezi'nde durur"),
-            Item("order", MAC_SCHEMA, "status-order", "Sağdaki simgelerin sırası",
-                 "Soldan sağa", choices=(
-                     ("battery", "Pil"),
-                     ("wifi", "Wi-Fi"),
-                     ("search", "Spotlight (Arama)"),
-                     ("control-center", "Denetim Merkezi"),
-                     ("shutdown", "Güç düğmesi"),
-                     ("clock", "Tarih ve saat"),
-                 )),
+            Item("bar-apps", MAC_SCHEMA, "bar-apps", "Programlar",
+                 "Basınca açılır; yerini ve sırasını alttaki listeden ayarla"),
+            Item("bar-items", MAC_SCHEMA, "bar-items", "Öğelerin yeri ve sırası",
+                 "Her öğe ve program solda, ortada ya da sağda durabilir", choices=BAR_ITEMS),
         ), switch=(MAC, "Mac üst çubuğunu kullan",
                    "Klasör menüsü, Timer, Spotlight ve Denetim Merkezi")),
-        Group("Menü Simgeleri", (
-            Item("menu-icon", MAC_SCHEMA, "menu-icon-files", "Files"),
-            Item("menu-icon", MAC_SCHEMA, "menu-icon-devices", "Devices"),
-            Item("menu-icon", MAC_SCHEMA, "menu-icon-timer", "Timer"),
-            Item("menu-icon", MAC_SCHEMA, "menu-icon-github", "Github"),
+        Group("Panel Simgeleri", tuple(
+            Item("menu-icon", MAC_SCHEMA, f"menu-icon-{name}", title)
+            for name, title in BAR_ITEMS
         ), "Hazır simgelerden seç ya da kendi SVG dosyanı ekle"),
         Group("Üst Çubuk Simge Aralığı", (
             Item("spin", TOPBAR_SCHEMA, "icon-spacing", "Durum simgelerinin arası (piksel)",

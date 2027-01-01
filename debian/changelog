@@ -1,3 +1,44 @@
+atolye (20.01.16) unstable; urgency=medium
+
+  * Üst çubuğa program eklenebiliyor, simgesi ve yeri seçilebiliyor
+
+ -- Atolye Developers <atolye@localhost>  Thu, 31 Dec 2026 15:14:37 +0100
+
+atolye (20.01.15) unstable; urgency=medium
+
+  * Uygulamalar son bırakıldıkları yerde ve boyutta açılabiliyor; Windows
+    sayfasındaki “Pencerelerin yerini ve boyutunu hatırla” anahtarıyla açılır
+
+ -- Atolye Developers <atolye@localhost>  Thu, 31 Dec 2026 14:30:59 +0100
+
+atolye (20.01.14) unstable; urgency=medium
+
+  * Hava durumu widget'ında açıklama üç satıra çıkınca şehir adı karttan
+    taşmıyor
+
+ -- Atolye Developers <atolye@localhost>  Thu, 31 Dec 2026 13:57:13 +0100
+
+atolye (20.01.13) unstable; urgency=medium
+
+  * Üst çubuktaki her öğenin simgesi ve yeri (sol, orta, sağ) seçilebiliyor
+
+ -- Atolye Developers <atolye@localhost>  Thu, 31 Dec 2026 13:49:25 +0100
+
+atolye (20.01.12) unstable; urgency=medium
+
+  * Üst çubuk üç gruba ayrıldı: solda Files, Devices, Timer ve Github, ortada
+    Terminal, sağda durum simgeleri
+  * Ortadaki Terminal simgesine basınca terminal açılıyor; Top Panel
+    ayarlarından kapatılabiliyor
+
+ -- Atolye Developers <atolye@localhost>  Thu, 31 Dec 2026 13:37:51 +0100
+
+atolye (20.01.11) unstable; urgency=medium
+
+  * Hava durumu widget'ı varsayılan olarak 3 günlük tahmin gösteriyor
+
+ -- Atolye Developers <atolye@localhost>  Thu, 31 Dec 2026 13:28:51 +0100
+
 atolye (20.01.10) unstable; urgency=medium
 
   * Pil, Wi-Fi, Denetim Merkezi ve güç simgeleri dolu beyaz

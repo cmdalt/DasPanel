@@ -109,11 +109,12 @@ class Components(unittest.TestCase):
         self.assertEqual(json.loads(components.write_monitors('{"DEL-1": 40}', 52, 2)),
                          {"DEL-1": 52, "0": 52, "1": 52})
 
-    def test_full_order(self):
-        self.assertEqual(components.full_order(["b", "x", "b"], ["a", "b", "c"]), ["a", "b", "c"])
-        self.assertEqual(components.full_order(
-            ["files", "start", "apps"], ["start", "search", "files", "apps"]),
-            ["files", "start", "search", "apps"])
+    def test_bar_layout(self):
+        standard = [("left", "a"), ("left", "b"), ("center", "c"), ("right", "d")]
+        self.assertEqual(components.bar_layout([], standard), standard)
+        self.assertEqual(
+            components.bar_layout(["right:a", "left:a", "top:b", "x", "left:y", "right:d"], standard),
+            [("left", "b"), ("center", "c"), ("right", "a"), ("right", "d")])
 
     def test_app_gap(self):
         self.assertEqual(components.app_gap(8, 4), 32)
@@ -137,6 +138,36 @@ class ShellBuild(unittest.TestCase):
                              (component.uuid, component.original))
             self.assertIsNotNone(settings.get_settings(component.schema))
             self.assertTrue(list(folder.glob("locale/tr/LC_MESSAGES/*.mo")))
+
+    def test_window_places(self):
+        script = """
+            const {cascade, fitRect, readPlaces} = await import('%s');
+            const main = {x: 0, y: 28, width: 1920, height: 1052};
+            const side = {x: 1920, y: 0, width: 1280, height: 1024};
+            const rect = (x, y, width, height) => ({x, y, width, height});
+            const list = r => [r.x, r.y, r.width, r.height];
+            const place = rect(100, 100, 800, 600);
+            print(JSON.stringify([
+                list(fitRect(place, [main, side])),
+                list(fitRect(rect(-500, 100, 800, 600), [main])),    // bir kısmı dışarıda bırakılmış
+                list(fitRect(rect(2000, 50, 800, 600), [main, side])),
+                list(fitRect(rect(2000, 50, 800, 600), [main])),     // ikinci ekran çıkarılmış
+                list(fitRect(rect(2000, 50, 4000, 3000), [main])),
+                list(cascade(place, [])),
+                list(cascade(place, [place, rect(132, 132, 5, 5)])),
+                readPlaces('bozuk').size, readPlaces('[1]').size, readPlaces('null').size,
+                [...readPlaces('{"a":{"x":1,"y":2,"width":3,"height":4},"b":{"x":1},"c":null}').keys()],
+            ]));
+        """ % (self.root / components.WINDOWS.uuid / "geometry.js").as_uri()
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "test.js"
+            path.write_text(script, encoding="utf-8")
+            done = subprocess.run(("gjs", "-m", str(path)), capture_output=True, text=True, timeout=30)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual(json.loads(done.stdout), [
+            [100, 100, 800, 600], [-500, 100, 800, 600], [2000, 50, 800, 600],
+            [1120, 50, 800, 600], [0, 28, 1920, 1052],
+            [100, 100, 800, 600], [164, 164, 800, 600], 0, 0, 0, ["a"]])
 
     def test_macos_dock_is_the_default(self):
         panel = settings.get_settings(components.PANEL.schema)
@@ -170,7 +201,7 @@ class ShellBuild(unittest.TestCase):
                     "phone-otp-copy", "phone-low-battery-alert", "phone-screenshot-autosave",
                     "phone-send-dir", "phone-dnd-sync", "phone-scrcpy-screen-off",
                     "phone-scrcpy-audio", "phone-scrcpy-stay-awake",
-                    "show-github", "github-user", "show-timex", "timex-sound", "timex-custom-minutes",
+                    "show-github", "show-terminal", "github-user", "show-timex", "timex-sound", "timex-custom-minutes",
                     "timex-snooze-minutes", "timex-fullscreen", "timex-flash-bottom-panel",
                     "timex-flash-speed", "timex-sound-repeat", "timex-notify", "timex-end-action",
                     "show-dock-extras", "show-widgets",
@@ -184,7 +215,11 @@ class ShellBuild(unittest.TestCase):
                     "widget-clock-x", "widget-clock-y",
                     "widget-photo-x", "widget-photo-y"):
             self.assertTrue(settings.has_key(components.MAC.schema, key), key)
-        self.assertTrue(mac.get_default_value("clock-in-status").unpack())
+        for name, _ in catalog.BAR_ITEMS:
+            self.assertTrue(settings.has_key(components.MAC.schema, f"menu-icon-{name}"), name)
+            self.assertIn(f"menu-icon-{name}", menuicons.DEFAULTS)
+        self.assertEqual({entry.split(":")[1] for entry in mac.get_default_value("bar-items").unpack()},
+                         {name for name, _ in catalog.BAR_ITEMS})
         self.assertTrue(mac.get_default_value("show-widgets").unpack())
         self.assertFalse(mac.get_default_value("widgets-locked").unpack())
         self.assertEqual(mac.get_default_value("widget-calendar-size").unpack(), 279)
@@ -246,6 +281,7 @@ class ShellBuild(unittest.TestCase):
         self.assertTrue((mac_dir / "icons" / "atolye-mac-timer-symbolic.svg").is_file())
         mac_ext_src = (mac_dir / "extension.js").read_text(encoding="utf-8")
         self.assertIn("atolye-mac-timex", mac_ext_src)
+        self.assertIn("addToStatusArea(TERMINAL, button, 0, 'center')", mac_ext_src)
         phone_page = next(p for p in catalog.PAGES if p.name == "phone")
         phone_keys = {item.key for group in phone_page.groups for item in group.items}
         for key in ("phone-notification-interval", "phone-muted-apps", "phone-otp-copy",
@@ -302,6 +338,34 @@ class ShellBuild(unittest.TestCase):
         topbar_src = (self.root / components.TOPBAR.uuid / "extension.js").read_text(encoding="utf-8")
         self.assertIn("'timex'", topbar_src)
 
+    def test_bar_layout_script(self):
+        """Kabuk ile uygulama aynı yerleşimi hesaplar; eski ayarlar taşınır."""
+        saved = ["right:files", "left:clock", "center:battery", "left:files", "top:wifi", "left:yok", "x",
+                 "right:org.b.B.desktop"]
+        apps = ["org.a.A.desktop", "org.b.B.desktop"]
+        script = """
+            const L = await import('%s');
+            const flat = l => Object.entries(l).flatMap(([a, n]) => n.map(x => `${a}:${x}`));
+            print(JSON.stringify([flat(L.readLayout([])), flat(L.readLayout(%s, %s)),
+                L.fromOldSettings(['clock', 'wifi', 'battery'], true),
+                L.fromOldSettings(['clock', 'wifi', 'battery'], false)]));
+        """ % ((self.root / components.MAC.uuid / "bar-layout.js").as_uri(), json.dumps(saved), json.dumps(apps))
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "test.js"
+            path.write_text(script, encoding="utf-8")
+            done = subprocess.run(("gjs", "-m", str(path)), capture_output=True, text=True, timeout=30)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        default, custom, moved, centered = json.loads(done.stdout)
+        mac = settings.get_settings(components.MAC.schema)
+        self.assertEqual(default, mac.get_default_value("bar-items").unpack())
+        standard = [tuple(entry.split(":")) for entry in default]
+        self.assertEqual([tuple(entry.split(":")) for entry in custom],
+                         components.bar_layout(saved, standard + [("left", app) for app in apps]))
+        self.assertIn("left:org.a.A.desktop", custom)
+        self.assertIn("right:org.b.B.desktop", custom)
+        self.assertEqual(moved[:8], default[:5] + ["right:clock", "right:wifi", "right:battery"])
+        self.assertEqual(centered[4:8], ["center:terminal", "center:clock", "right:wifi", "right:battery"])
+
     def test_github_repos(self):
         self.assertTrue((self.root / components.MAC.uuid / "icons" / "atolye-mac-github-symbolic.svg").is_file())
         script = """
@@ -337,7 +401,7 @@ class ShellBuild(unittest.TestCase):
     def test_weather_widget(self):
         mac = settings.get_settings(components.MAC.schema)
         self.assertEqual(mac.get_default_value("weather-postal-code").unpack(), "")
-        self.assertEqual(mac.get_default_value("weather-days").unpack(), "7")
+        self.assertEqual(mac.get_default_value("weather-days").unpack(), "3")
         page = next(p for p in catalog.PAGES if p.name == "widgets")
         items = {item.key: item for group in page.groups for item in group.items}
         self.assertEqual(items["weather-postal-code"].kind, "text")
@@ -529,8 +593,7 @@ class ShellBuild(unittest.TestCase):
                           "widget-clock-x", "widget-clock-y",
                           "widget-photo-x", "widget-photo-y"):
                 self.assertEqual(mac.get_int(coord), -1)
-            self.assertEqual(mac.get_strv("status-order"),
-                             ["battery", "wifi", "search", "control-center", "shutdown", "clock"])
+            self.assertEqual(mac.get_strv("bar-items")[-2:], ["right:shutdown", "right:clock"])
             self.assertIsNone(macos.find_widget_photo("../secret.png"))
             self.assertIsNone(macos.find_widget_photo(""))
             src = Path(home) / "photo.png"

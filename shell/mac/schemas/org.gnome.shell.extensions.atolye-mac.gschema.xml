@@ -9,12 +9,12 @@
     <key name="menu-spacing" type="i">
       <range min="0" max="60"/>
       <default>18</default>
-      <summary>Üst çubuğun solundaki menülerin arası (piksel)</summary>
+      <summary>Üst çubuktaki menülerin arası (piksel)</summary>
     </key>
     <key name="menu-start" type="i">
       <range min="0" max="100"/>
       <default>12</default>
-      <summary>İlk menünün (Files) ekranın sol kenarına uzaklığı (piksel)</summary>
+      <summary>Soldaki ilk öğenin ekranın sol kenarına uzaklığı (piksel)</summary>
     </key>
     <key name="menu-icon-files" type="s">
       <default>''</default>
@@ -32,6 +32,34 @@
       <default>''</default>
       <summary>Github menüsünün simgesi; hazır simge adı ya da ~/.local/share/atolye/simgeler içindeki SVG</summary>
     </key>
+    <key name="menu-icon-terminal" type="s">
+      <default>''</default>
+      <summary>Terminal düğmesinin simgesi; hazır simge adı ya da ~/.local/share/atolye/simgeler içindeki SVG</summary>
+    </key>
+    <key name="menu-icon-battery" type="s">
+      <default>''</default>
+      <summary>Pilin simgesi; hazır simge adı ya da ~/.local/share/atolye/simgeler içindeki SVG</summary>
+    </key>
+    <key name="menu-icon-wifi" type="s">
+      <default>''</default>
+      <summary>Wi-Fi'nin simgesi; hazır simge adı ya da ~/.local/share/atolye/simgeler içindeki SVG</summary>
+    </key>
+    <key name="menu-icon-search" type="s">
+      <default>''</default>
+      <summary>Aramanın simgesi; hazır simge adı ya da ~/.local/share/atolye/simgeler içindeki SVG</summary>
+    </key>
+    <key name="menu-icon-control-center" type="s">
+      <default>''</default>
+      <summary>Denetim Merkezi'nin simgesi; hazır simge adı ya da ~/.local/share/atolye/simgeler içindeki SVG</summary>
+    </key>
+    <key name="menu-icon-shutdown" type="s">
+      <default>''</default>
+      <summary>Güç düğmesinin simgesi; hazır simge adı ya da ~/.local/share/atolye/simgeler içindeki SVG</summary>
+    </key>
+    <key name="menu-icon-clock" type="s">
+      <default>''</default>
+      <summary>Tarih ve saatin simgesi; hazır simge adı ya da ~/.local/share/atolye/simgeler içindeki SVG</summary>
+    </key>
     <key name="custom-opacity" type="b">
       <default>true</default>
       <summary>Üst panelin opaklığını bar-opacity belirlesin</summary>
@@ -44,6 +72,7 @@
     <key name="show-start" type="b"><default>true</default><summary>Başlat düğmesi</summary></key>
     <key name="show-phone" type="b"><default>true</default><summary>Üst çubukta telefon menüsü</summary></key>
     <key name="show-github" type="b"><default>true</default><summary>Üst çubukta GitHub menüsü</summary></key>
+    <key name="show-terminal" type="b"><default>true</default><summary>Üst çubukta Terminal düğmesi</summary></key>
     <key name="github-user" type="s"><default>''</default><summary>Depoları gösterilen GitHub hesabı</summary></key>
     <key name="phone-address" type="s"><default>''</default><summary>En son elle bağlanılan telefonun adresi</summary></key>
     <key name="phone-notifications" type="as">
@@ -164,7 +193,7 @@
     </key>
     <key name="weather-days" type="s">
       <choices><choice value='3'/><choice value='7'/></choices>
-      <default>'7'</default>
+      <default>'3'</default>
       <summary>Hava durumunda gösterilen gün sayısı</summary>
     </key>
     <key name="widget-weather-width" type="i">
@@ -298,9 +327,17 @@
       <default>'group'</default>
       <summary>Tek panelde kullanıcı, arama, ayarlar ve kapatmanın yeri</summary>
     </key>
+    <key name="bar-items" type="as">
+      <default>['left:files', 'left:devices', 'left:timer', 'left:github', 'center:terminal', 'right:battery', 'right:wifi', 'right:search', 'right:clock', 'right:control-center', 'right:shutdown']</default>
+      <summary>Üst çubuktaki öğelerin bölümü (left, center, right) ve soldan sağa sırası</summary>
+    </key>
+    <key name="bar-apps" type="a(ss)">
+      <default>[]</default>
+      <summary>Üst çubuğa eklenen programlar: masaüstü dosyasının adı ve simge; simge boşsa programınki kullanılır</summary>
+    </key>
     <key name="status-order" type="as">
       <default>['battery', 'wifi', 'search', 'clock', 'control-center', 'shutdown']</default>
-      <summary>Sağdaki öğelerin soldan sağa sırası</summary>
+      <summary>Kullanılmıyor; bar-items ayarına taşınır</summary>
     </key>
     <key name="group-order" type="as">
       <default>['start', 'files', 'apps', 'extras']</default>
@@ -308,7 +345,7 @@
     </key>
     <key name="clock-in-status" type="b">
       <default>true</default>
-      <summary>Tarih ve saat ortada değil, sağdaki simgelerin arasında dursun</summary>
+      <summary>Kullanılmıyor; bar-items ayarına taşınır</summary>
     </key>
     <key name="search-shortcut" type="as">
       <default>['&lt;Alt&gt;space']</default>

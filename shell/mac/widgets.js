@@ -1416,10 +1416,13 @@ export class DesktopWidgets {
         const now = describe(data.code, data.isDay);
         const left = new St.BoxLayout({orientation: Clutter.Orientation.VERTICAL, y_expand: true});
         this._weatherStyles.push([left, r => `width: ${Math.round(118 * r)}px;`]);
-        left.add_child(this._weatherIcon(now.icon, 50, {x_align: Clutter.ActorAlign.END}));
-        left.add_child(this._weatherLabel(
+        // Yan yana dururlar: açıklama üç satıra çıkınca simge yukarıda yer kaplayıp şehri karttan taşırmaz
+        const top = new St.BoxLayout({x_expand: true, y_expand: true});
+        top.add_child(this._weatherLabel(
             `${Math.round(data.temperature)}°`, 'atolye-widget-weather-now', 25,
-            {y_expand: true, y_align: Clutter.ActorAlign.END}));
+            {x_expand: true, y_expand: true, y_align: Clutter.ActorAlign.END}));
+        top.add_child(this._weatherIcon(now.icon, 50, {y_align: Clutter.ActorAlign.START}));
+        left.add_child(top);
 
         const updated = new Date(this._weatherTime)
             .toLocaleTimeString('tr', {hour: '2-digit', minute: '2-digit'});

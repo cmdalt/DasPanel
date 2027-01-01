@@ -17,6 +17,7 @@ Debian için GNOME özelleştirme ve geliştirme yardımcısı. Hedef sürüm De
 - Üst çubuk ve dock için, tek panelde birleşebilen Mac düzeni (`shell/mac`), Super tuşuyla açılan başlat menüsü (`shell/start`)
 - Masaüstü widget'ları (`shell/mac/widgets.js`); internet radyosu ayrı süreçte çalar (`shell/mac/radio-player.js`)
 - Dokunmatik yüzey: üç parmakla sürükleme, basılı sol tuş gibi (`shell/gestures`)
+- Pencere belleği: uygulamalar son bırakıldıkları yerde ve boyutta açılır (`shell/windows`)
 - Eklentiler: açma, kapatma, ayarlar, kaldırma
 - Bakım: güncelleme, gereksiz paketler, önbellek, günlükler, önerilen paketler
 - Profiller: ayarları dosyaya kaydetme, geri yükleme, sıfırlama

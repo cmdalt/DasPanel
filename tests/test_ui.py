@@ -55,7 +55,7 @@ class FakeService:
     def reset(cls):
         cls.calls.clear()
         cls.extensions.clear()
-        for name in ("PANEL", "MAC", "TOPBAR", "START", "GESTURES", "TERMINAL"):
+        for name in ("PANEL", "MAC", "TOPBAR", "START", "GESTURES", "TERMINAL", "WINDOWS"):
             uuid = getattr(components, name).uuid
             cls.extensions[uuid] = {"uuid": uuid, "name": name, "state": 2.0, "type": 1.0,
                                     "enabled": False}
@@ -318,31 +318,108 @@ class Ui(unittest.TestCase):
         if settings.has_key(catalog.MAC_SCHEMA, "bar-height"):
             self.assertIn("Denetim Merkezi", top)
             self.assertIn("Spotlight (Arama)", top)
-            self.assertIn("Sağdaki simgelerin sırası", top)
+            self.assertIn("Öğelerin yeri ve sırası", top)
         if settings.has_key(catalog.TOPBAR_SCHEMA, "icon-spacing"):
             self.assertIn("Durum simgelerinin arası (piksel)", top)
         # Ayarlar sayfaları sade ve macOS tarzında kalmalı
-        self.assertLessEqual(len(titles) + len(top), 46)
+        # (üst çubuktaki 11 öğenin yeri açılır satırda, simgesi kendi bölümünde)
+        self.assertLessEqual(len(titles) + len(top), 60)
 
     def test_topbar_order_and_spacing(self):
-        if not settings.has_key(catalog.MAC_SCHEMA, "status-order") or \
+        if not settings.has_key(catalog.MAC_SCHEMA, "bar-items") or \
                 not settings.has_key(catalog.TOPBAR_SCHEMA, "icon-spacing"):
             self.skipTest("üst çubuk şemaları derlenmemiş")
         mac = settings.get_settings(catalog.MAC_SCHEMA)
         topbar = settings.get_settings(catalog.TOPBAR_SCHEMA)
-        mac.reset("status-order")
+        mac.reset("bar-items")
         topbar.reset("icon-spacing")
-        order_row = rows.build(self.item("status-order", catalog.MAC_SCHEMA))
-        move_down = next(b for b in children(order_row) if isinstance(b, Gtk.Button)
-                         and b.get_tooltip_text() == "Pil: Aşağı taşı")
-        move_down.emit("clicked")
-        self.assertEqual(mac.get_strv("status-order"),
+        row = rows.build(self.item("bar-items", catalog.MAC_SCHEMA))
+        buttons = {b.get_tooltip_text(): b for b in children(row) if isinstance(b, Gtk.Button)}
+
+        def names(area):
+            return [entry.split(":")[1] for entry in mac.get_strv("bar-items")
+                    if entry.startswith(area)]
+
+        self.assertTrue(buttons["Pil: Sağ"].get_active())
+        self.assertFalse(buttons["Pil: Yukarı taşı"].get_sensitive())
+        buttons["Pil: Aşağı taşı"].emit("clicked")
+        self.assertEqual(names("right"),
                          ["wifi", "battery", "search", "clock", "control-center", "shutdown"])
-        mac.reset("status-order")
+        buttons["Tarih ve saat: Orta"].set_active(True)
+        self.assertEqual(names("center"), ["terminal", "clock"])
+        self.assertTrue(buttons["Tarih ve saat: Yukarı taşı"].get_sensitive())
+        self.assertFalse(buttons["Tarih ve saat: Aşağı taşı"].get_sensitive())
+        buttons["Files: Sağ"].set_active(True)
+        self.assertEqual(names("left"), ["devices", "timer", "github"])
+        self.assertEqual(names("right")[-1], "files")
+        mac.reset("bar-items")
+        self.assertTrue(buttons["Files: Sol"].get_active())
         spacing_row = rows.build(self.item("icon-spacing", catalog.TOPBAR_SCHEMA))
         spacing_row.set_value(18)
         self.assertEqual(topbar.get_int("icon-spacing"), 18)
         topbar.reset("icon-spacing")
+
+    def test_topbar_programs(self):
+        if not settings.has_key(catalog.MAC_SCHEMA, "bar-apps"):
+            self.skipTest("Mac düzeni şeması derlenmemiş")
+        mac = settings.get_settings(catalog.MAC_SCHEMA)
+        for key in ("bar-apps", "bar-items"):
+            mac.reset(key)
+            self.addCleanup(mac.reset, key)
+
+        def app(name, title):
+            info = mock.Mock()
+            info.get_id.return_value = name
+            info.get_display_name.return_value = title
+            info.get_icon.return_value = None
+            return info
+
+        def apps():
+            return mac.get_value("bar-apps").unpack()
+
+        def buttons(widget):
+            return {b.get_tooltip_text() or b.get_label(): b for b in children(widget)
+                    if isinstance(b, Gtk.Button)}
+
+        installed = {"a.desktop": app("a.desktop", "A & B"), "c.desktop": app("c.desktop", "Cizim")}
+        with mock.patch.object(rows, "_installed_apps", return_value=installed):
+            row = rows.build(self.item("bar-apps", catalog.MAC_SCHEMA))
+            order = rows.build(self.item("bar-items", catalog.MAC_SCHEMA))
+
+            # Ekleme penceresi: arama ve seçim
+            added = []
+            dialog = rows._app_dialog(self.window, installed.values(), added.append)
+            listing = next(w for w in children(dialog) if isinstance(w, Gtk.ListBox))
+            search = next(w for w in children(dialog) if isinstance(w, Gtk.SearchEntry))
+            search.set_text("ciz")
+            search.emit("search-changed")
+            found = [r for r in children(listing) if isinstance(r, Adw.ActionRow)]
+            self.assertEqual([r.get_title() for r in found if r.get_child_visible()], ["Cizim"])
+            listing.emit("row-activated", found[1])
+            self.assertEqual(added, ["c.desktop"])
+
+            with mock.patch.object(rows, "_app_dialog", lambda _p, options, add: [
+                    add(option.get_id()) for option in options]):
+                buttons(row)["Ekle…"].emit("clicked")
+                buttons(row)["Ekle…"].emit("clicked")  # eklenenler yeniden sunulmaz
+            self.assertEqual(apps(), [("a.desktop", ""), ("c.desktop", "")])
+
+            icons = next(b for b in children(row) if isinstance(b, Gtk.MenuButton))
+            buttons(icons.get_popover())["Ev"].emit("clicked")
+            self.assertEqual(apps()[0], ("a.desktop", "atolye-menu-home"))
+            buttons(row)["A & B: Programın kendi simgesi"].emit("clicked")
+            self.assertEqual(apps()[0], ("a.desktop", ""))
+
+            buttons(order)["Cizim: Yukarı taşı"].emit("clicked")
+            self.assertEqual(mac.get_strv("bar-items")[4:6], ["left:c.desktop", "left:a.desktop"])
+            buttons(order)["A & B: Sağ"].set_active(True)
+            self.assertEqual(mac.get_strv("bar-items")[-1], "right:a.desktop")
+
+            buttons(row)["A & B: Çıkar"].emit("clicked")
+            self.assertEqual(apps(), [("c.desktop", "")])
+            self.assertNotIn("right:a.desktop", mac.get_strv("bar-items"))
+            self.assertNotIn("A & B: Sağ", buttons(order))
+            self.assertIn("Cizim: Sol", buttons(order))
 
     def test_held_button_writes_twice(self):
         gsettings = settings.get_settings(catalog.IFACE)
@@ -402,6 +479,18 @@ class Ui(unittest.TestCase):
         icons["Ev"].emit("clicked")
         remove.emit("clicked")
         self.assertEqual(gsettings.get_string("menu-icon-files"), "")
+
+    def test_clock_icon_is_optional(self):
+        if not settings.has_key(catalog.MAC_SCHEMA, "menu-icon-clock"):
+            self.skipTest("Mac düzeni şeması derlenmemiş")
+        gsettings = settings.get_settings(catalog.MAC_SCHEMA)
+        row = rows.build(self.item("menu-icon-clock", catalog.MAC_SCHEMA))
+        preview = next(w for w in children(row) if w.has_css_class("menu-icon"))
+        self.assertEqual((row.get_subtitle(), preview.get_visible()), ("Simge yok", False))
+        gsettings.set_string("menu-icon-clock", "atolye-menu-clock")
+        self.assertEqual((row.get_subtitle(), preview.get_visible()), ("Saat", True))
+        gsettings.reset("menu-icon-clock")
+        self.assertFalse(preview.get_visible())
 
     def test_magnification_switch(self):
         if not settings.has_key(catalog.PANEL, "animate-appicon-hover"):

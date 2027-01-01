@@ -282,42 +282,207 @@ def _app_gap(item, gsettings):
     return row
 
 
-def _order(item, gsettings):
-    """Açılan satırda, yukarı ve aşağı oklarıyla sıralanan liste."""
+def _bar_items(item, gsettings):
+    """Üst çubuğun öğeleri: bölüm seçimi ve bölüm içinde yukarı, aşağı sıralama."""
     row = Adw.ExpanderRow()
-    titles = dict(item.choices)
     rows = {}
+    shown = []
+    updating = False
 
-    def order():
-        return components.full_order(gsettings.get_strv(item.key), list(titles))
+    def layout():
+        standard = [tuple(entry.split(":", 1)) for entry in
+                    gsettings.get_default_value(item.key).unpack()]
+        standard += [("left", app) for app, _ in gsettings.get_value("bar-apps").unpack()]
+        return components.bar_layout(gsettings.get_strv(item.key), standard)
+
+    def write(entries):
+        gsettings.set_strv(item.key, [f"{area}:{name}" for area, name in entries])
 
     def move(name, step):
-        names = order()
-        index = names.index(name)
-        names.insert(index + step, names.pop(index))
-        gsettings.set_strv(item.key, names)
+        entries = layout()
+        index = next(i for i, entry in enumerate(entries) if entry[1] == name)
+        entries.insert(index + step, entries.pop(index))
+        write(entries)
 
-    for name, title in item.choices:
-        child = Adw.ActionRow(title=title)
+    def toggled(button, name, area):
+        entries = layout()
+        if updating or not button.get_active() or (area, name) in entries:
+            return
+        # Yeni bölümün sonuna girer.
+        write([entry for entry in entries if entry[1] != name] + [(area, name)])
+
+    def build_row(name, title):
+        child = Adw.ActionRow(use_markup=False)
+        child.set_title(title)
+        areas = {}
+        box = Gtk.Box(valign=Gtk.Align.CENTER, css_classes=["linked"])
+        for area, label in components.BAR_AREAS.items():
+            button = Gtk.ToggleButton(label=label, tooltip_text=f"{title}: {label}")
+            if areas:
+                button.set_group(next(iter(areas.values())))
+            button.connect("toggled", toggled, name, area)
+            box.append(button)
+            areas[area] = button
+        child.add_suffix(box)
+        arrows = []
         for icon, text, step in (("go-up-symbolic", "Yukarı taşı", -1),
                                  ("go-down-symbolic", "Aşağı taşı", 1)):
             button = Gtk.Button(icon_name=icon, tooltip_text=f"{title}: {text}",
                                 valign=Gtk.Align.CENTER, css_classes=["flat"])
             button.connect("clicked", lambda *_, name=name, step=step: move(name, step))
             child.add_suffix(button)
-            rows.setdefault(name, [child]).append(button)
+            arrows.append(button)
+        rows[name] = child, areas, arrows
+
+    for name, title in item.choices:
+        build_row(name, title)
 
     def refresh():
-        names = order()
-        for name in names:
-            child, up, down = rows[name]
-            if child.get_parent():
-                row.remove(child)
-            row.add_row(child)
-            up.set_sensitive(name != names[0])
-            down.set_sensitive(name != names[-1])
+        nonlocal updating
+        entries = layout()
+        names = [name for _, name in entries]
+        if names != shown:
+            for name in shown:
+                row.remove(rows[name][0])
+            installed = None
+            for name in names:
+                if name not in rows:
+                    installed = installed or _installed_apps()
+                    build_row(name, _app_name(installed, name))
+            for name in names:
+                row.add_row(rows[name][0])
+            shown[:] = names
+        updating = True
+        for index, (area, name) in enumerate(entries):
+            _, areas, (up, down) = rows[name]
+            areas[area].set_active(True)
+            up.set_sensitive(index > 0 and entries[index - 1][0] == area)
+            down.set_sensitive(index + 1 < len(entries) and entries[index + 1][0] == area)
+        updating = False
 
     _follow(row, gsettings, item.key, refresh)
+    _follow(row, gsettings, "bar-apps", refresh)
+    return row
+
+
+def _installed_apps():
+    """Uygulama listesinde görünen programlar: {masaüstü dosyasının adı: Gio.AppInfo}"""
+    return {app.get_id(): app for app in Gio.AppInfo.get_all()
+            if app.get_id() and app.should_show()}
+
+
+def _app_name(installed, name):
+    return installed[name].get_display_name() if name in installed \
+        else name.removesuffix(".desktop")
+
+
+def _app_dialog(parent, apps, add):
+    """Programlar arasında arama; seçilen programın adıyla add çağrılır."""
+    search = Gtk.SearchEntry(placeholder_text="Program ara", margin_start=12, margin_end=12,
+                             margin_bottom=6)
+    listing = Gtk.ListBox(selection_mode=Gtk.SelectionMode.NONE, valign=Gtk.Align.START,
+                          css_classes=["boxed-list"], margin_top=6, margin_bottom=18,
+                          margin_start=12, margin_end=12)
+    listing.set_placeholder(Gtk.Label(label="Program bulunamadı", margin_top=18, margin_bottom=18))
+    names = {}
+    for app in sorted(apps, key=lambda app: GLib.utf8_collate_key(app.get_display_name(), -1)):
+        child = Adw.ActionRow(use_markup=False, activatable=True)
+        child.set_title(app.get_display_name())
+        child.add_prefix(Gtk.Image(gicon=app.get_icon(), pixel_size=32))
+        names[child] = app.get_id()
+        listing.append(child)
+    listing.set_filter_func(
+        lambda child: search.get_text().strip().casefold() in child.get_title().casefold())
+    view = Adw.ToolbarView(content=Gtk.ScrolledWindow(
+        child=listing, hscrollbar_policy=Gtk.PolicyType.NEVER))
+    view.add_top_bar(Adw.HeaderBar())
+    view.add_top_bar(search)
+    dialog = Adw.Dialog(title="Program ekle", content_width=420, content_height=560, child=view)
+
+    def activated(_listing, child):
+        dialog.close()
+        add(names[child])
+
+    search.connect("search-changed", lambda *_: listing.invalidate_filter())
+    listing.connect("row-activated", activated)
+    dialog.set_focus(search)
+    dialog.present(parent)
+    return dialog
+
+
+def _bar_apps(item, gsettings):
+    """Üst çubuğa eklenen programlar: ekleme, simge seçme ve çıkarma."""
+    row = Adw.ExpanderRow(expanded=True)
+    add = Gtk.Button(label="Ekle…", valign=Gtk.Align.CENTER)
+    row.add_suffix(add)
+    built = []
+
+    def read():
+        return gsettings.get_value(item.key).unpack()
+
+    def write(apps):
+        gsettings.set_value(item.key, GLib.Variant("a(ss)", apps))
+
+    def append(name):
+        if name not in dict(read()):
+            write(read() + [(name, "")])
+
+    def set_icon(name, icon):
+        write([(app, icon if app == name else old) for app, old in read()])
+
+    def remove(name):
+        write([entry for entry in read() if entry[0] != name])
+        # Yeniden eklenirse eski yerine değil, sona girer.
+        places = gsettings.get_strv("bar-items")
+        kept = [entry for entry in places if entry.partition(":")[2] != name]
+        if kept != places:
+            gsettings.set_strv("bar-items", kept)
+
+    def build_row(name, icon, installed):
+        title = _app_name(installed, name)
+        child = Adw.ActionRow(use_markup=False)
+        child.set_title(title)
+        if name not in installed:
+            child.set_subtitle("Kurulu değil, çubukta görünmez")
+        path = menuicons.chosen(icon)
+        if path:
+            preview = Gtk.Image(gicon=_file_icon(path), pixel_size=16, css_classes=["menu-icon"])
+        elif name in installed and installed[name].get_icon():
+            preview = Gtk.Image(gicon=installed[name].get_icon(), pixel_size=32)
+        else:
+            preview = Gtk.Image(icon_name="application-x-executable-symbolic", pixel_size=32)
+        preview.set_valign(Gtk.Align.CENTER)
+        child.add_prefix(preview)
+        if icon:
+            reset = Gtk.Button(label="Varsayılan", valign=Gtk.Align.CENTER, css_classes=["flat"],
+                               tooltip_text=f"{title}: Programın kendi simgesi")
+            reset.connect("clicked", lambda *_: set_icon(name, ""))
+            child.add_suffix(reset)
+        child.add_suffix(_icon_picker(
+            title, lambda value: set_icon(name, value), child.set_subtitle))
+        trash = Gtk.Button(icon_name="user-trash-symbolic", tooltip_text=f"{title}: Çıkar",
+                           valign=Gtk.Align.CENTER, css_classes=["flat"])
+        trash.connect("clicked", lambda *_: remove(name))
+        child.add_suffix(trash)
+        return child
+
+    def refresh():
+        for child in built:
+            row.remove(child)
+        built.clear()
+        apps = read()
+        installed = _installed_apps() if apps else {}
+        for name, icon in apps:
+            built.append(build_row(name, icon, installed))
+            row.add_row(built[-1])
+
+    def choose(*_):
+        present = dict(read())
+        _app_dialog(row, [app for name, app in _installed_apps().items() if name not in present],
+                    append)
+
+    _follow(row, gsettings, item.key, refresh)
+    add.connect("clicked", choose)
     return row
 
 
@@ -504,10 +669,15 @@ def _widget_photo(item, gsettings):
     return row
 
 
-def _menu_icon(item, gsettings):
-    """Hazır simgeler açılır listede durur; altından kullanıcının SVG dosyası seçilir."""
-    row = Adw.ActionRow()
-    preview = Gtk.Image(pixel_size=16, valign=Gtk.Align.CENTER, css_classes=["menu-icon"])
+def _file_icon(path):
+    return Gio.FileIcon.new(Gio.File.new_for_path(str(path)))
+
+
+def _icon_picker(title, pick, failed):
+    """Hazır simgeler açılır listede durur; altından kullanıcının SVG dosyası seçilir.
+
+    pick hazır simgenin ya da saklanan dosyanın adıyla, failed hata iletisiyle çağrılır.
+    """
     grid = Gtk.FlowBox(selection_mode=Gtk.SelectionMode.NONE, homogeneous=True,
                        min_children_per_line=6, max_children_per_line=6)
     choose = Gtk.Button(label="SVG dosyası seç…")
@@ -516,28 +686,6 @@ def _menu_icon(item, gsettings):
     box.append(choose)
     popover = Gtk.Popover(child=box)
     button = Gtk.MenuButton(label="Değiştir", popover=popover, valign=Gtk.Align.CENTER)
-    remove = Gtk.Button(label="Varsayılan", valign=Gtk.Align.CENTER, css_classes=["flat"])
-    row.add_prefix(preview)
-    row.add_suffix(remove)
-    row.add_suffix(button)
-    row.set_activatable_widget(button)
-
-    def image(path):
-        return Gio.FileIcon.new(Gio.File.new_for_path(str(path)))
-
-    def refresh():
-        value = gsettings.get_string(item.key)
-        preview.set_from_gicon(image(menuicons.find(item.key, value)))
-        remove.set_visible(bool(value))
-        row.set_subtitle("Kendi SVG dosyan" if value.endswith(".svg")
-                         else dict(menuicons.BUILTIN).get(value, "") if value else "Varsayılan")
-
-    def pick(name):
-        popover.popdown()
-        if name == menuicons.DEFAULTS[item.key]:
-            gsettings.reset(item.key)
-        else:
-            gsettings.set_string(item.key, name)
 
     def finished(dialog, result):
         try:
@@ -545,24 +693,60 @@ def _menu_icon(item, gsettings):
         except GLib.Error:
             return  # Kullanıcı vazgeçti
         try:
-            gsettings.set_string(item.key, menuicons.store(file.get_path() or ""))
+            pick(menuicons.store(file.get_path() or ""))
         except ValueError as error:
-            row.set_subtitle(str(error))
+            failed(str(error))
 
     def open_file(*_):
         popover.popdown()
         svg = Gtk.FileFilter(name="SVG simgeleri")
         svg.add_mime_type("image/svg+xml")
-        Gtk.FileDialog(title=f"{item.title} simgesi seç", default_filter=svg).open(
-            row.get_root(), None, finished)
+        Gtk.FileDialog(title=f"{title} simgesi seç", default_filter=svg).open(
+            button.get_root(), None, finished)
+
+    def picked(_button, name):
+        popover.popdown()
+        pick(name)
 
     for name, label in menuicons.BUILTIN:
-        icon = Gtk.Button(child=Gtk.Image(gicon=image(menuicons.builtin_path(name)), pixel_size=20),
+        icon = Gtk.Button(child=Gtk.Image(gicon=_file_icon(menuicons.builtin_path(name)),
+                                          pixel_size=20),
                           tooltip_text=label, css_classes=["flat"])
-        icon.connect("clicked", lambda *_, name=name: pick(name))
+        icon.connect("clicked", picked, name)
         grid.append(icon)
-    _follow(row, gsettings, item.key, refresh)
     choose.connect("clicked", open_file)
+    return button
+
+
+def _menu_icon(item, gsettings):
+    row = Adw.ActionRow()
+    preview = Gtk.Image(pixel_size=16, valign=Gtk.Align.CENTER, css_classes=["menu-icon"])
+
+    def pick(name):
+        if name == menuicons.DEFAULTS[item.key]:
+            gsettings.reset(item.key)
+        else:
+            gsettings.set_string(item.key, name)
+
+    button = _icon_picker(item.title, pick, row.set_subtitle)
+    remove = Gtk.Button(label="Varsayılan", valign=Gtk.Align.CENTER, css_classes=["flat"])
+    row.add_prefix(preview)
+    row.add_suffix(remove)
+    row.add_suffix(button)
+    row.set_activatable_widget(button)
+
+    def refresh():
+        value = gsettings.get_string(item.key)
+        path = menuicons.find(item.key, value)
+        preview.set_visible(path is not None)
+        if path:
+            preview.set_from_gicon(_file_icon(path))
+        remove.set_visible(bool(value))
+        row.set_subtitle("Kendi SVG dosyan" if value.endswith(".svg")
+                         else dict(menuicons.BUILTIN).get(value, "") if value
+                         else menuicons.DEFAULT_TEXTS.get(item.key, "Varsayılan"))
+
+    _follow(row, gsettings, item.key, refresh)
     remove.connect("clicked", lambda *_: gsettings.reset(item.key))
     return row
 
@@ -699,5 +883,5 @@ _BUILDERS = {
     "menu-icon": _menu_icon,
     "monitor-choice": _monitor_choice, "monitor-spin": _monitor_spin,
     "app-gap": _app_gap,
-    "order": _order, "stations": _stations,
+    "bar-items": _bar_items, "bar-apps": _bar_apps, "stations": _stations,
 }

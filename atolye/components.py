@@ -30,9 +30,10 @@ START = Component("start", "atolye-start@atolye.org", "Atölye Başlat Menüsü"
                   "atolye-baslat@atolye.org", "Atölye Başlat", "org.gnome.shell.extensions.atolye-baslat")
 TERMINAL = Component("terminal", "atolye-terminal@atolye.org", "Atölye Terminal",
                      schema="org.atolye.shell.terminal")
+WINDOWS = Component("windows", "atolye-windows@atolye.org", "Atölye Pencere Belleği")
 
 COMPONENTS = (PANEL,)  # kendi sayfası ve ayarları olanlar
-OWN = (GESTURES, TOPBAR, MAC, START, TERMINAL)  # kaynağı shell/ altında olanlar
+OWN = (GESTURES, TOPBAR, MAC, START, TERMINAL, WINDOWS)  # kaynağı shell/ altında olanlar
 USER_SCHEMA = "org.atolye.shell.user"  # paneldeki kullanıcı fotoğrafı, Mac düzeniyle gelir
 UUIDS = frozenset(c.uuid for c in (*COMPONENTS, *OWN))
 
@@ -78,22 +79,30 @@ def _monitors(text):
     return values if isinstance(values, dict) else {}
 
 
+# Üst çubuğun bölümleri
+BAR_AREAS = {"left": "Sol", "center": "Orta", "right": "Sağ"}
+
+
+def bar_layout(saved, names):
+    """Üst çubuk öğelerinin (bölüm, ad) listesi; bölümler soldan sağa sıralıdır.
+
+    names: varsayılan (bölüm, ad) listesi. Bilinmeyen ve yinelenenler atılır, eksikler kendi
+    varsayılan bölümünün sonuna girer. shell/mac/bar-layout.js aynı kuralı kullanır.
+    """
+    known = {name for _, name in names}
+    places = {}
+    for entry in saved:
+        area, _, name = entry.partition(":")
+        if area in BAR_AREAS and name in known:
+            places.setdefault(name, area)
+    for area, name in names:
+        places.setdefault(name, area)
+    return [(area, name) for area in BAR_AREAS for name, place in places.items() if place == area]
+
+
 # Panel, uygulama simgesinin iki yanına kenar payı ve iç boşluk koyar; işaretler için de
 # her yanda 4 piksel ayırır. İki simgenin arası bunların toplamıdır.
 APP_GAP = 8
-
-
-def full_order(saved, names):
-    """Kayıtlı sıra; bilinmeyen ve yinelenen adlar atılır.
-
-    Eksikler, varsayılan sırada kendinden önce gelenin yanına girer. shell/mac'teki order()
-    aynı kuralı kullanır.
-    """
-    known = [name for name in dict.fromkeys(saved) if name in names]
-    for index, name in enumerate(names):
-        if name not in known:
-            known.insert(known.index(names[index - 1]) + 1 if index else 0, name)
-    return known
 
 
 def app_gap(margin, padding):
